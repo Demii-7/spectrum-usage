@@ -129,6 +129,19 @@ def summarize_calls(seconds: list[float], batch_rows: list[int], warmup: int = W
             "windows_per_s": full / median, "p90_s_per_call": sorted(timed)[int(0.9 * (len(timed) - 1))]}
 
 
+def summarize_sts_calls(calls: list[dict[str, Any]]) -> dict[str, Any]:
+    """STS-PredNet rollout timing: the evaluator makes one call per horizon over all windows, one window at a time; a window's cost is the
+    mean time per window of the longest-horizon call (no warm-up exclusion is possible inside a call; the shorter horizons run first)."""
+    done = [c for c in calls if c.get("seconds") is not None and c["windows"] > 0]
+    if not done:
+        return {"n_timed_calls": 0}
+    longest = max(done, key=lambda c: c["horizon"])
+    per_window = longest["seconds"] / longest["windows"]
+    return {"n_timed_calls": longest["windows"], "batch": 1, "requested_batch": 1, "median_s_per_call": per_window, "ms_per_window": 1000.0 * per_window,
+            "windows_per_s": 1.0 / per_window, "forward_passes_per_call": round(longest["forwards"] / longest["windows"], 2),
+            "params": longest["params"], "trainable_params": longest["trainable_params"]}
+
+
 def discover_sources(client, bucket: str, sources: list[str], models: list[str] | None = None) -> list[dict[str, Any]]:
     """Every checkpoint of the requested sources that has what its config needs (a cost record or a sidecar)."""
     from training.ray.final_eval import discover
@@ -221,7 +234,39 @@ def benchmark_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, An
             device = torch.device("cuda" if torch.cuda.is_available() and args["device"] != "cpu" else "cpu")
             gpu = torch.cuda.get_device_name(0) if device.type == "cuda" else "cpu"
             original = ei.forecast
+            sts_module, sts_originals, sts_calls = None, {}, []
+            if entry["model"] == "stsprednet":
+                # STS-PredNet's own evaluator never calls ei.forecast: it rolls each window out one step at a time (batch 1 only). Time its rollout
+                # function instead; a window's cost is the rollout to the longest horizon (what one forecast call is for the other rolled-out models).
+                from training.common.specialized_models import _load_module
+
+                sts_module = _load_module("stsprednet", "evaluate")
+
+                def sts_timed(fn):
+                    def wrapper(model, dev, full_x, target_rows, horizon, *a, **kw):
+                        handle = model.register_forward_pre_hook(lambda _m, _i: sts_calls[-1].__setitem__("forwards", sts_calls[-1]["forwards"] + 1))
+                        sts_calls.append({"horizon": int(horizon), "windows": int(len(target_rows)), "forwards": 0,
+                                          "params": sum(q.numel() for q in model.parameters()),
+                                          "trainable_params": sum(q.numel() for q in model.parameters() if q.requires_grad)})
+                        if device.type == "cuda":
+                            torch.cuda.synchronize()
+                        t0 = time.perf_counter()
+                        try:
+                            return fn(model, dev, full_x, target_rows, horizon, *a, **kw)
+                        finally:
+                            if device.type == "cuda":
+                                torch.cuda.synchronize()
+                            sts_calls[-1]["seconds"] = time.perf_counter() - t0
+                            handle.remove()
+                    return wrapper
+
+                for fn_name in ("predict_recursive_map", "predict_recursive"):
+                    sts_originals[fn_name] = getattr(sts_module, fn_name)
+                    setattr(sts_module, fn_name, sts_timed(sts_originals[fn_name]))
             for batch in args["batch_sizes"]:
+                if sts_module is not None and batch != args["batch_sizes"][0]:
+                    continue                 # the evaluator has no batch size: one row (reported as batch 1)
+                sts_calls.clear()
                 config = copy.deepcopy(base_config)
                 name = entry.get("pipeline", entry["model"])
                 config.setdefault(name, {}).setdefault("evaluation", {})["batch_size"] = int(batch)
@@ -267,8 +312,12 @@ def benchmark_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, An
                              "peak_gpu_mb": round(torch.cuda.max_memory_allocated() / 1e6, 1) if device.type == "cuda" else None,
                              "idle": args["idle"], "spectra_per_window": spectra_per_window(entry["rep"]),
                              **summarize_calls(seconds, batch_rows)})
+                if sts_module is not None:
+                    rows[-1].update(summarize_sts_calls(sts_calls))
                 if rows[-1].get("ms_per_window") is not None:
                     rows[-1]["ms_per_spectrum"] = rows[-1]["ms_per_window"] / rows[-1]["spectra_per_window"]
+            for fn_name, fn in sts_originals.items():
+                setattr(sts_module, fn_name, fn)
     except Exception as error:
         import traceback
 

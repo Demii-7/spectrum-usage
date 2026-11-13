@@ -53,3 +53,13 @@ def test_tuned_4d_source_is_opt_in_and_parses():
     assert e["prefix"] == "tuning/powder15_4d" and e["rep"] == "4d" and e["model"] == "stsprednet" and e["horizon"] is None
     assert e["meta_key"].endswith(".pt.meta.json") and spectra_per_window(e["rep"]) == 4.0
     assert stride_key({"source": "p15tuned4d"}) == "p15tuned4d"
+
+
+def test_summarize_sts_calls_uses_longest_horizon():
+    from training.ray.inference_benchmark import summarize_sts_calls
+
+    calls = [{"horizon": 4, "windows": 10, "forwards": 40, "seconds": 1.0, "params": 7, "trainable_params": 7},
+             {"horizon": 48, "windows": 5, "forwards": 240, "seconds": 10.0, "params": 7, "trainable_params": 7}]
+    row = summarize_sts_calls(calls)
+    assert row["ms_per_window"] == 2000.0 and row["forward_passes_per_call"] == 48 and row["requested_batch"] == 1 and row["params"] == 7
+    assert summarize_sts_calls([]) == {"n_timed_calls": 0}
