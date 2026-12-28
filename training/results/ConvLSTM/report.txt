@@ -1,7 +1,0 @@
-Model: ConvLSTM
-Aggregate rows: 4
-Per-frequency rows: 800
-Per-band rows: 0
-Best aggregate MAE: 11.9419 dB on chunk_600_800 CC2_test h=5
-Training start time: 2026-07-04T22:21:49+00:00
-Total run time seconds: 17.09

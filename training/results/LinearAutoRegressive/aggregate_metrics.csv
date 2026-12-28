@@ -1,5 +1,0 @@
-chunk_id,start_mhz,end_mhz,site,split,horizon,model,target_row_start,target_row_end,n_targets,mae_db,rmse_db
-chunk_600_800,600.0,800.0,CC2,CC2_test,1,linear_autoregressive,0,59,60,1.3486064672470093,1.869886875152588
-chunk_600_800,600.0,800.0,CC2,CC2_test,5,linear_autoregressive,0,59,60,1.3985872268676758,1.926754117012024
-chunk_600_800,600.0,800.0,CC2,CC2_test,15,linear_autoregressive,0,59,60,1.4369052648544312,1.9716780185699463
-chunk_600_800,600.0,800.0,CC2,CC2_test,60,linear_autoregressive,0,59,60,1.5257787704467773,2.089423179626465

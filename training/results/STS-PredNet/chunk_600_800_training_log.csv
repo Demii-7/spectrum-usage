@@ -1,2 +1,0 @@
-epoch,train_loss,val_loss,epoch_start_time,epoch_end_time,epoch_duration_sec,learning_rate
-1,0.48736647557069535,0.15693766667562373,2026-07-04T22:22:23+00:00,2026-07-04T22:22:24+00:00,1.444506075931713,0.0002
