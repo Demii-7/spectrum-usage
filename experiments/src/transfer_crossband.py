@@ -1,9 +1,7 @@
-"""Cross-band positional transfer of the October-trained 15-minute models to the POWDER July 2026 "New frequency" bands. READY, NOT RUN.
+"""Cross-band positional transfer of the October-trained 15-minute models to the POWDER July 2026 "New frequency" bands.
 
 Table "Transferability and generalization evaluation sets", row "New frequency": the 07-03 2026 run (2026-07-03 18:39 to about 07-06 09:50 UTC)
 at humanities, madsen, moran, sagepoint, guesthouse, cpg and ebc in 800-1000 MHz and 5725-5925 MHz (200 one-MHz bins each, columns at x.5 MHz).
-The user has NOT chosen this experiment yet (options in training/CAMPAIGN_STATUS.md 36.5: this positional transfer with centering, the same with
-a refitted normalizer, or a footnote). Nothing here has been run beyond a one-cell smoke test.
 
 What is measured: a checkpoint trained on 600-800 MHz or 2400-2600 MHz (200 bins) is applied bin-by-bin, by position, to the 200 bins of a new
 band (all four source/target pairs). The model never sees a frequency axis, so this scores only whether temporal structure learned on one band
@@ -196,8 +194,7 @@ def cmd_run(a: argparse.Namespace) -> None:
             model = j["entries"][0]["model"] if kind == "model" else None
             gpu = (a.gpu_fraction if a.gpu_fraction is not None else ta.GPU_FRACTION.get(model, 0.0)) if kind == "model" else 0.0
             mem = int(24 * 2 ** 30) if model in ta.GPU_FRACTION else memory
-            extra = {"resources": {"accelerator_type:GH200": 0.001}} if a.arm_only else {}   # NCAR: keep CPU-scored cells off the x86 workers
-            pending[ray.remote(num_cpus=2, num_gpus=gpu, memory=mem, max_retries=1, **extra)(fn).remote(j, shared)] = (kind, j)
+            pending[ray.remote(num_cpus=2, num_gpus=gpu, memory=mem, max_retries=1)(fn).remote(j, shared)] = (kind, j)
         finished, _ = ray.wait(list(pending), num_returns=1)
         kind, j = pending.pop(finished[0])
         try:
@@ -248,11 +245,10 @@ def main(argv=None) -> None:
     r.add_argument("--threads", type=int, default=2)
     r.add_argument("--max-parallel", type=int, default=24)
     r.add_argument("--skip-done", action="store_true")
-    r.add_argument("--arm-only", action="store_true", help="NCAR: schedule only on the GH200 (ARM) hosts, not the x86 CPU workers")
     r.add_argument("--bucket", default=None)
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--code-revision", default=None)
-    r.add_argument("--address", default="auto")
+    r.add_argument("--address", default=None)
     r.add_argument("--repo-root", default=REPO_ROOT)
     r.set_defaults(func=cmd_run)
     args = p.parse_args(argv)

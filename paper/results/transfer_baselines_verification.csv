@@ -1,4 +1,4 @@
-check,group,target,baseline,stored_key,found,horizon,stored_mae,ncar_mae,diff,stored_n_origins,ncar_n_windows,origins_equal
+check,group,target,baseline,stored_key,found,horizon,stored_mae,rescored_mae,diff,stored_n_origins,rescored_n_windows,origins_equal
 baseline,aerpaw,aerpaw/CC1/20220208T1750Z/2400_2600,lookbackmean24h,transfer15-external-oct2026/baseline/aerpaw/CC1/20220208T1750Z/2400_2600/lookbackmean/summary.json,True,1.0,1.126718575593197,1.1267188625624684,2.869692714568828e-07,528.0,528.0,
 baseline,aerpaw,aerpaw/CC1/20220208T1750Z/2400_2600,lookbackmean24h,transfer15-external-oct2026/baseline/aerpaw/CC1/20220208T1750Z/2400_2600/lookbackmean/summary.json,True,4.0,1.142457480575099,1.142457744136001,2.635609019918661e-07,528.0,528.0,
 baseline,aerpaw,aerpaw/CC1/20220208T1750Z/2400_2600,lookbackmean24h,transfer15-external-oct2026/baseline/aerpaw/CC1/20220208T1750Z/2400_2600/lookbackmean/summary.json,True,12.0,1.1709410053310971,1.170941300536647,2.9520554978290647e-07,528.0,528.0,

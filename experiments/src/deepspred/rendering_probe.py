@@ -14,17 +14,17 @@ If a rendering is right, trivial predictors should land near the *baseline* leve
 crossval (the paper's ratio crossval/FM is ~1.2-1.3).
 
 Candidate renderings are labelled <window>_<colour scaling>_<post>[_gray]:
-  window   hann126  : Hann, nperseg 256, hop 126 (256 columns from 32508 samples; collaborator's choice)
+  window   hann126  : Hann, nperseg 256, hop 126 (256 columns from 32508 samples)
            hamm128  : Hamming, hop 128 (MATLAB spectrogram defaults: 252 columns, resized to 256)
            rect126  : rectangular window, hop 126
-  scaling  glob     : dB, min/max from every 50th second of the whole dataset (collaborator's choice)
+  scaling  glob     : dB, min/max from every 50th second of the whole dataset
            frame    : dB, min/max of each frame (MATLAB imagesc default colour limits)
            p1p99    : dB, global 1st-99th percentile clip
            lin      : linear power, global min/max
   post     raw / jpegQ (JPEG round trip at quality Q; MATLAB imwrite default is 75) / blur1 (Gaussian
            sigma 1 on the scaled field before the colormap)
 
-Run (UC cluster, from the repo root):
+Run (from the repo root):
   python experiments/src/deepspred/rendering_probe.py --data-root data/deepspred
 """
 from __future__ import annotations
@@ -49,8 +49,8 @@ DATASETS = {"fm": "FM-Spectrum-Dataset", "crossval": "Cross-Validation-Spectrum-
 WINDOWS = ("hann126", "hamm128", "rect126", "tukey126", "tukey126d", "tukey224", "tukey224d", "rect126d", "hann128s")
 VARIANTS = [
     # (name, window, scaling, post, gray)
-    ("hann126_glob_raw", "hann126", "glob", "raw", False),        # collaborator raw (sanity: persistence ~1559-1615)
-    ("hann126_glob_jpeg95", "hann126", "glob", "jpeg95", False),  # collaborator JPEG (sanity: ~420-465)
+    ("hann126_glob_raw", "hann126", "glob", "raw", False),        # raw (sanity: persistence ~1559-1615)
+    ("hann126_glob_jpeg95", "hann126", "glob", "jpeg95", False),  # JPEG (sanity: ~420-465)
     ("hann126_glob_jpeg75", "hann126", "glob", "jpeg75", False),
     ("hann126_glob_blur1", "hann126", "glob", "blur1", False),
     ("hann126_frame_raw", "hann126", "frame", "raw", False),
@@ -373,7 +373,7 @@ def main():
         return
     import ray
     from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
-    ray.init(address="auto")
+    ray.init()
     nodes = [n for n in ray.nodes() if n["Alive"] and n.get("Resources", {}).get("CPU", 0) >= args.cpus]
 
     def has_data(path):

@@ -1,7 +1,7 @@
-"""NCAR transfer batch: score every model cell once, with per-window arrays and per-bin metrics, into ``transfer-ncar-2026-11/cells/``.
+"""Score every model cell once, with per-window arrays and per-bin metrics, into ``transfer/cells/``.
 
 One cell = (model, seed, condition, target), scored by the unchanged ``transfer_all.job`` (``save_arrays`` on, so ``forecasts.npz`` and
-``per_bin.csv`` are written next to ``summary.json``/``per_origin.csv``). Items 3, 4, 4b, 9 and 10 are computed from these arrays on CPU.
+``per_bin.csv`` are written next to ``summary.json``/``per_origin.csv``). ``paper/tables/transfer_tables.py`` computes every table from these arrays.
 
 Target groups (``--groups``): ``external`` (AERPAW/ARA/COSMOS, ``transfer_external_intervals.csv``), ``heldout`` (guesthouse, law73, October
 test week), ``july`` (``transfer_july_intervals.csv``), ``core4_oct`` (the core four, in distribution; frozen only, the reference),
@@ -25,19 +25,17 @@ import sys
 from typing import Any
 from benchmark.paths import REPO_ROOT
 
-PREFIX = "transfer-ncar-2026-11/cells"
+PREFIX = "transfer/cells"
 ROLLED = ("linearar1d", "residuallinearar1d", "vanillalstm1d", "residualvanillalstm", "linearar2d", "residuallinearar2d", "vanillalstm",
           "lstmattn", "temporalconvnet", "autoformer_csa")
-DIRECT_CORE = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear", "linearar2d", "residuallinearar2d",
-               # added 11-12 22:30 UTC: every other 15-minute direct model with finals in S3 (Part 1 ran the first three, and
-               # DeepSPred had no transfer run; iTransformer left out on request). Separate jobs (--models), so running jobs are not duplicated.
+DIRECT_CORE = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "linearar2d", "residuallinearar2d",
                "patchtst_noinorm", "patchtst_nopatch", "deepspred2d")
 DIRECT_LLM = ("timellm", "ofa", "moment_lp", "timeran_lp", "ofa_rand", "ofa_scratch")
 SEEDS = {"temporalconvnet": (40, 41, 43, 44), "timellm": (40, 41, 42)}
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
-GROUP_ORDER = ("external", "heldout", "core4_oct", "july", "core4_week2", "heldout_week2")    # deadline order: the reference week before July, week 2 last
-# brief item 9: the June-July gaps for the large models are OFA and MOMENT at 600-800, Time-LLM everywhere, TimeRAN in both bands
-JULY_ITEM9 = {"ofa": ("600_800",), "moment_lp": ("600_800",), "timellm": ("600_800", "2400_2600"), "timeran_lp": ("600_800", "2400_2600")}
+GROUP_ORDER = ("external", "heldout", "core4_oct", "july", "core4_week2", "heldout_week2")
+# --july-gaps: the large-model cells that transfer_all did not score: OFA and MOMENT at 600-800, Time-LLM everywhere, TimeRAN in both bands
+JULY_GAPS = {"ofa": ("600_800",), "moment_lp": ("600_800",), "timellm": ("600_800", "2400_2600"), "timeran_lp": ("600_800", "2400_2600")}
 
 
 def group_targets(root: str, group: str, bands: list[str]) -> list[dict[str, Any]]:
@@ -79,7 +77,7 @@ def model_groups(client, bucket: str, stage: str, bands: list[str], models: list
 
 
 def build_jobs(root: str, groups: list[str], model_sets: list[list[dict]], targets_filter: list[str] | None,
-               july_item9: bool = False) -> list[dict[str, Any]]:
+               july_gaps: bool = False) -> list[dict[str, Any]]:
     from experiments.src.transfer_regimes import intrinsic_class
     from experiments.src import transfer_all as ta
     from experiments.src.transfer_cells import LEVEL_KEEPING
@@ -94,7 +92,7 @@ def build_jobs(root: str, groups: list[str], model_sets: list[list[dict]], targe
                 if g[0]["band"] != t["band"]:
                     continue
                 model = g[0]["model"]
-                if july_item9 and group == "july" and model in JULY_ITEM9 and t["band"] not in JULY_ITEM9[model]:
+                if july_gaps and group == "july" and model in JULY_GAPS and t["band"] not in JULY_GAPS[model]:
                     continue
                 full = intrinsic_class(model) == "full"
                 regimes = ["A"] if (full or group in ("core4_oct", "core4_week2")) else ["A", "B", "C", "Cm"]
@@ -120,11 +118,11 @@ def main(argv=None) -> None:
     p.add_argument("--max-parallel", type=int, default=16)
     p.add_argument("--limit", type=int, default=0, help="stop after this many jobs (smoke tests)")
     p.add_argument("--skip-done", action="store_true")
-    p.add_argument("--july-item9", action="store_true", help="June-July large-model cells only where brief item 9 asks for them")
+    p.add_argument("--july-gaps", action="store_true", help="June-July large-model cells only where transfer_all has none")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--prefix", default=PREFIX)
-    p.add_argument("--code-revision", default=None, help="the commit synced to the cluster (recorded in every summary)")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--code-revision", default=None, help="the commit of the code (recorded in every summary)")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
@@ -135,9 +133,9 @@ def main(argv=None) -> None:
     from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
-    revision = a.code_revision or "unknown"            # the NCAR snapshot is not a git clone: pass the synced commit
+    revision = a.code_revision or "unknown"
     sets = model_groups(client, bucket, a.stage, a.bands, a.models, a.horizons)
-    jobs = build_jobs(a.repo_root, a.groups, sets, a.targets, a.july_item9)
+    jobs = build_jobs(a.repo_root, a.groups, sets, a.targets, a.july_gaps)
     overrides = {k: float(v) for k, v in (s.split("=") for s in a.gpu_share)}
 
     def done(j: dict[str, Any]) -> bool:
@@ -157,9 +155,9 @@ def main(argv=None) -> None:
         jobs = jobs[:a.limit]
     from collections import Counter
 
-    print(f"[ncar-cells] stage {a.stage}: {len(sets)} model groups, {total} jobs, {len(jobs)} to run, revision {revision[:12]}", flush=True)
-    print(f"[ncar-cells] by model: {dict(Counter(j['entries'][0]['model'] for j in jobs))}", flush=True)
-    print(f"[ncar-cells] by group: {dict(Counter(j['group'] for j in jobs))}", flush=True)
+    print(f"[transfer-cells] stage {a.stage}: {len(sets)} model groups, {total} jobs, {len(jobs)} to run, revision {revision[:12]}", flush=True)
+    print(f"[transfer-cells] by model: {dict(Counter(j['entries'][0]['model'] for j in jobs))}", flush=True)
+    print(f"[transfer-cells] by group: {dict(Counter(j['group'] for j in jobs))}", flush=True)
     if a.dry_run:
         return
     shared = {"repo_root": a.repo_root, "bucket": bucket, "prefix": a.prefix, "code_revision": revision, "threads": a.threads,
@@ -184,10 +182,10 @@ def main(argv=None) -> None:
         ok += bool(row.get("ok"))
         failed += not row.get("ok")
         a_mae = (row.get("mae") or {}).get("A", {})
-        print(f"[ncar-cells] {j['group']} {row.get('target')} {row.get('model')} seed{row.get('seed')} ok={row.get('ok')} "
+        print(f"[transfer-cells] {j['group']} {row.get('target')} {row.get('model')} seed{row.get('seed')} ok={row.get('ok')} "
               f"A t+12={a_mae.get('12')} {row.get('error', '')} ({row.get('wall_seconds')}s, gpu peak {row.get('gpu_peak_gb')} GB) "
               f"[{len(queue) + len(pending)} left]", flush=True)
-    print(f"[ncar-cells] done: {ok} ok, {failed} failed", flush=True)
+    print(f"[transfer-cells] done: {ok} ok, {failed} failed", flush=True)
 
 
 if __name__ == "__main__":

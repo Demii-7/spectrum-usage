@@ -10,7 +10,7 @@ model over all 800 columns (4 receivers x 200 bins), so there is no per-bin loss
   (a Gaussian at each receiver's noise floor, estimated on the training rows of the plan's noise-floor regions, as in
   ``benchmark.data.apply_2d_spectral_mask``). The mask is applied to the raw dBm values of all partitions BEFORE the min-max scaler is
   fit (the scaler sees the masked series), to the inputs AND to the targets the model is trained to generate (option (a): the closest
-  analogue of the other models' region-only condition; keeping real targets, the ``input_only`` variant, badly degraded RevIN-MLP, CAMPAIGN 39.35).
+  analogue of the other models' region-only condition; keeping real targets, the ``input_only`` variant, badly degraded RevIN-MLP).
   The loss still spans all 800 columns (the model has no per-bin loss); only the region's bins are scored, against the raw measurement.
 
 delta = region_only - full_context (dB; > 0: the other bins help). Records go to ``<prefix>/<band>/full_context/savgol-off/seed-N.json`` and
@@ -115,7 +115,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--max-parallel", type=int, default=6)
     p.add_argument("--device", default=None)
     p.add_argument("--bucket", default=None)
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     return p.parse_args(argv)
 

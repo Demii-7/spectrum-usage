@@ -43,7 +43,7 @@ HORIZONS = (4, 12, 24, 48)
 RECEIVERS = ("humanities", "madsen", "moran", "sagepoint")
 MODES = (("real", 0), ("shift96", 96), ("shift210", 210))
 ROLLED = ("linearar2d", "residuallinearar2d", "vanillalstm", "residualvanillalstm", "lstmattn", "temporalconvnet", "autoformer_csa")
-DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
+DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint")
 PLANS = {"600_800": "paper/results/plan_regions_600_800.csv", "2400_2600": "paper/results/plan_regions_2400_2600.csv"}
 CONTROLS = ("revinmlp", "linearar2d", "residuallinearar2d")        # per-bin / separate-weights models: no cross-bin path, must be unaffected
 
@@ -199,7 +199,7 @@ def main(argv=None) -> None:
     p.add_argument("--skip-done", action="store_true")
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="frequency-ablation-2026-11")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

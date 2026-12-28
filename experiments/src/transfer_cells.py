@@ -1,4 +1,4 @@
-"""Shared pieces of the NCAR transfer batch (``transfer-ncar-2026-11``): per-window arrays, per-bin metrics, extra POWDER targets, model tags.
+"""Shared pieces of the transfer experiments: per-window arrays, per-bin metrics, extra POWDER targets, model tags.
 
 A *cell* is one (model, seed, condition, target). Besides the existing ``summary.json``/``per_origin.csv``, a cell scored with
 ``save_arrays`` writes
@@ -9,7 +9,7 @@ A *cell* is one (model, seed, condition, target). Besides the existing ``summary
                      ``paper/tables/loo_level_decomposition.py``), share_removed = 1 - mae_after / mae.
 Every derived table (receiver/group means, restricted windows, level split) is computed from these arrays, so a cell is scored once.
 
-Metric definitions are the scoring code's (``experiments.src.transfer15.score_horizon`` and ``evaluation_integrated._percentage_error_arrays``):
+Metric definitions are the scoring code's (``experiments.src.transfer15.score_horizon`` and ``benchmark.evaluate._percentage_error_arrays``):
 MAE/MSE/RMSE of the dB error; MAPE linear = |10^(e/10) - 1| x 100 (the primary MAPE), MAPE dBm = |e| / |target dBm| x 100.
 """
 
@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-PREFIX = "transfer-ncar-2026-11"
+PREFIX = "transfer"
 STEP = pd.Timedelta(minutes=15)
 WEEK2 = (pd.Timestamp("2026-11-03T20:00:00Z"), pd.Timestamp("2026-11-10T20:00:00Z"))
 CORE4 = ("humanities", "madsen", "moran", "sagepoint")
@@ -32,17 +32,15 @@ CORE4 = ("humanities", "madsen", "moran", "sagepoint")
 # 200 channels): yes. TimeRAN/MOMENT reshape channels into the batch: no.
 SPECTRAL_YES = {"linearar2d", "residuallinearar2d", "vanillalstm", "residualvanillalstm:2d", "lstmattn", "autoformer_csa",
                 "patchtst_joint", "revinmlp_mix", "tsslcd",
-                # not in the brief's lists: Residual nonlinear 2D (ResidualLinearAR 2D base) and
-                # DeepSPred (3D Swin over time x frequency frames) both mix bins
+                # DeepSPred: 3D Swin over time x frequency frames
                 "deepspred2d"}
 SPATIAL_YES = {"linearar4d", "residuallinearar4d", "convlstm", "residualconvlstm", "dswinlstm_i", "stsprednet", "tsslcd", "revinmlp_nbr",
                "lookbackmean4d"}
-LEVEL_KEEPING = {"revinmlp", "patchtst", "ofa", "timellm", "moment_lp", "timeran_lp", "nlinear", "residuallinearar1d", "residuallinearar2d"}
+LEVEL_KEEPING = {"revinmlp", "patchtst", "ofa", "timellm", "moment_lp", "timeran_lp", "residuallinearar1d", "residuallinearar2d"}
 
 
 def tags(model: str, rep: str = "2d") -> dict[str, str]:
-    """``spectral_context`` / ``spatial_context`` columns (brief lists; TCN, Autoformer-CSA and TimeRAN checked against the code, see
-    CAMPAIGN_STATUS 40). ``residualvanillalstm`` exists as 1D and 2D; only the 2D one mixes bins."""
+    """``spectral_context`` / ``spatial_context`` columns (TCN, Autoformer-CSA and TimeRAN checked against the code). ``residualvanillalstm`` exists as 1D and 2D; only the 2D one mixes bins."""
     key = f"{model}:{rep}" if model == "residualvanillalstm" else model
     return {"spectral_context": "yes" if key in SPECTRAL_YES else "no", "spatial_context": "yes" if model in SPATIAL_YES else "no",
             "level_keeping": "yes" if model in LEVEL_KEEPING else "no"}

@@ -35,6 +35,7 @@ from typing import Any
 
 from experiments.src.electrosense import DATASETS, HORIZONS, SEQ_LEN
 from benchmark.paths import REPO_ROOT
+from benchmark.search import best_by_mean
 
 SEARCH_SEED = 42
 FINAL_SEEDS = (40, 41, 42, 43, 44)
@@ -115,16 +116,6 @@ def flags(params: dict[str, Any]) -> list[str]:
     for name, value in params.items():
         out += [f"--{name}", str(value)]
     return out
-
-
-def pick_winner(scores: dict[int, dict[int, float]], horizons=TUNE_HORIZONS) -> tuple[int, float] | None:
-    """scores[candidate][horizon] -> (candidate index, mean validation loss) of the best fully scored candidate."""
-    complete = {c: sum(v[h] for h in horizons) / len(horizons)
-                for c, v in scores.items() if all(h in v and math.isfinite(v[h]) for h in horizons)}
-    if not complete:
-        return None
-    best = min(complete, key=lambda c: (complete[c], c))
-    return best, complete[best]
 
 
 def trial_key(prefix: str, dataset: str, model: str, index: int, horizon: int) -> str:
@@ -257,7 +248,7 @@ def launch(args: argparse.Namespace) -> None:
         missing = [(d, m) for d in args.datasets for m in args.models if (d, m) not in winners]
         print(f"[tune-tsl] {len(winners)} winners reused from {args.winners_from}; missing: {missing}", flush=True)
     for (d, m), table in ([] if args.winners_from else scores.items()):
-        won = pick_winner(table)
+        won = best_by_mean(table, TUNE_HORIZONS)
         if won is None:
             print(f"[tune-tsl] no complete candidate for {d}/{m}; skipping finals", flush=True)
             continue
@@ -303,7 +294,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--trials-only", action="store_true")
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="electrosense-results/tuned-tsl")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     return p.parse_args(argv)
 

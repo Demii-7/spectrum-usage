@@ -18,7 +18,7 @@ Part B (``variants``): ResidualLinearAR 1D and 2D with the winner's own hyperpar
 Disclosed deviations: the 1-minute 1D models score every ``--thin-1d-1min``-th test window (default 10; a stride-1 1D evaluation needs
 about 45 GB of host memory) and every variant, the reference included, uses the same stride. Hyperparameters are inherited, not re-tuned.
 
-All records, weights and per-bin tables go to the durable bucket under ``<prefix>/``. Tasks are CPU only and reserve memory.
+All records, weights and per-bin tables go to storage under ``<prefix>/``. Tasks are CPU only and reserve memory.
 
     python -m experiments.src.median_study --max-parallel 4
 """
@@ -275,7 +275,7 @@ def main(argv=None) -> None:
     p.add_argument("--sweep-only", action="store_true")
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="median-study")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

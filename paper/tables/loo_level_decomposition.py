@@ -12,6 +12,11 @@ This is a nowcast (no forecasting), so it isolates how far apart the receivers' 
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import argparse
 import json
 from pathlib import Path

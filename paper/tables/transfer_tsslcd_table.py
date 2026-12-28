@@ -1,15 +1,15 @@
-"""Item 6 tables: TSS-LCD transfer (``experiments.src.transfer_tsslcd``) per receiver, per target group, and paired with baselines/models on the same windows.
+"""TSS-LCD transfer (``experiments.src.transfer_tsslcd``) per receiver, per target group, and paired with baselines/models on the same windows.
 
-Reads the run records under ``transfer-ncar-2026-11/item6/records/`` and writes
-  ``transfer_tsslcd.csv``               level = run (one seed, one variant, one receiver), receiver (mean over seeds; for 6a also over the
+Reads the run records under ``transfer/tsslcd/records/`` and writes
+  ``transfer_tsslcd.csv``               level = run (one seed, one variant, one receiver), receiver (mean over seeds; for new-receivers also over the
                                          12 placements, with the range over placements), group (mean over receivers); MAE, MSE, RMSE, MAPE
                                          (linear; dBm as an extra column), SE across seeds, n_windows, the context tags;
-  ``transfer_tsslcd_same_windows.csv``   (``--compare-prefixes``) every comparator cell (``forecasts.npz`` in the ``ncar_cells`` format, e.g.
-                                         the item-1 baselines and the frozen per-receiver models) restricted to the windows it shares with
+  ``transfer_tsslcd_same_windows.csv``   (``--compare-prefixes``) every comparator cell (``forecasts.npz`` in the ``transfer_cells`` format, e.g.
+                                         the baselines and the frozen per-receiver models) restricted to the windows it shares with
                                          TSS-LCD for the same target and horizon, next to TSS-LCD on exactly those windows (seed mean).
-Both go to S3 under ``transfer-ncar-2026-11/item6/tables/<tag>/`` and, with ``--out-dir``, to local files.
+Both go to S3 under ``transfer/tsslcd/tables/<tag>/`` and, with ``--out-dir``, to local files.
 
-    python paper/tables/transfer_tsslcd_table.py --tag v1 --compare-prefixes transfer-ncar-2026-11/item1/ transfer-ncar-2026-11/<scoring prefix>/A/
+    python paper/tables/transfer_tsslcd_table.py --tag v1 --compare-prefixes transfer/baselines/ transfer/<scoring prefix>/A/
 """
 from __future__ import annotations
 
@@ -25,11 +25,11 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from experiments.src import transfer_cells as ncar_cells  # noqa: E402
+from experiments.src import transfer_cells  # noqa: E402
 from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
-PREFIX = "transfer-ncar-2026-11/item6"
+PREFIX = "transfer/tsslcd"
 METRICS = {"mae_db": "mae", "mse_db2": "mse", "rmse_db": "rmse", "mape_linear_pct": "mape", "mape_dbm_pct": "mape_dbm"}
 TARGET_RE = re.compile(r"((?:powder|aerpaw|ara|cosmos)/[^/]+/[^/]+/\d+_\d+)/")
 
@@ -49,8 +49,8 @@ def run_rows(records: list[dict]) -> pd.DataFrame:
         if not r.get("ok"):
             continue
         for i, pos in enumerate(r["positions"]):
-            swapped_in = r["case"] == "6a" and r["variant"] != "unswapped" and pos["receiver"] in ("guesthouse", "law73")
-            role = "held-out (swapped in)" if swapped_in else ("core (remaining, swapped run)" if r["case"] == "6a" and r["variant"] != "unswapped"
+            swapped_in = r["case"] == "new-receivers" and r["variant"] != "unswapped" and pos["receiver"] in ("guesthouse", "law73")
+            role = "held-out (swapped in)" if swapped_in else ("core (remaining, swapped run)" if r["case"] == "new-receivers" and r["variant"] != "unswapped"
                                                               else "core (unswapped)")
             for h, m in r["metrics"][f"p{i}:{pos['receiver']}"].items():
                 rows.append({"model": "tsslcd", "case": r["case"], "condition": r["condition"], "source_band": r["source_band"],
@@ -60,13 +60,13 @@ def run_rows(records: list[dict]) -> pd.DataFrame:
                              "frozen_n_origins_receiver": pos.get("frozen_n_origins"),
                              **{short: m[k] for k, short in METRICS.items()}})
     out = pd.DataFrame(rows)
-    tags = ncar_cells.tags("tsslcd")
+    tags = transfer_cells.tags("tsslcd")
     out["spectral_context"], out["spatial_context"] = tags["spectral_context"], tags["spatial_context"]
     return out
 
 
 def summarise(runs: pd.DataFrame) -> pd.DataFrame:
-    """Receiver level (6a swapped: placement-mean per seed, range over placements of the seed-mean) and group level (mean over receivers)."""
+    """Receiver level (new-receivers swapped: placement-mean per seed, range over placements of the seed-mean) and group level (mean over receivers)."""
     keys = ["model", "case", "condition", "source_band", "target_band", "role", "receiver", "target_key", "horizon"]
     m = list(METRICS.values())
     runs = runs.assign(variant_class=np.where(runs.role == "held-out (swapped in)", "12 placements",
@@ -89,7 +89,7 @@ def summarise(runs: pd.DataFrame) -> pd.DataFrame:
         gg[m].sem().reset_index().rename(columns={c: f"{c}_se" for c in m}), on=gkeys).merge(gg.seed.nunique().rename("n_seeds").reset_index(), on=gkeys)
     grp["level"], grp["receiver"] = "group", "mean over receivers"
     out = pd.concat([rec, grp], ignore_index=True)
-    tags = ncar_cells.tags("tsslcd")
+    tags = transfer_cells.tags("tsslcd")
     out["spectral_context"], out["spatial_context"] = tags["spectral_context"], tags["spatial_context"]
     return out
 
@@ -102,14 +102,14 @@ def metrics_of(m: dict, keep: np.ndarray) -> dict:
 
 
 def same_windows(client, records: list[dict], prefixes: list[str]) -> pd.DataFrame:
-    load = lambda k: ncar_cells.load_npz(client.get_object(Bucket=BUCKET, Key=k)["Body"].read())     # noqa: E731
-    # TSS-LCD cells by (case, condition, target_key): keys of all runs (6a: placements where the receiver is swapped in, or unswapped core)
+    load = lambda k: transfer_cells.load_npz(client.get_object(Bucket=BUCKET, Key=k)["Body"].read())     # noqa: E731
+    # TSS-LCD cells by (case, condition, target_key): keys of all runs (new-receivers: placements where the receiver is swapped in, or unswapped core)
     cells: dict[tuple, list[str]] = {}
     for r in records:
         if not r.get("ok"):
             continue
         for pos in r["positions"]:
-            if r["case"] == "6a" and r["variant"] != "unswapped" and pos["receiver"] not in ("guesthouse", "law73"):
+            if r["case"] == "new-receivers" and r["variant"] != "unswapped" and pos["receiver"] not in ("guesthouse", "law73"):
                 continue
             base = f"{PREFIX}/{r['case']}/{r['condition']}/{pos['target_key']}/2d/tsslcd/{r['variant']}/seed-{r['seed']}"
             cells.setdefault((r["case"], r["condition"], pos["target_key"]), []).append(f"{base}/forecasts.npz")

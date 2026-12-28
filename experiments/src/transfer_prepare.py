@@ -1,4 +1,4 @@
-"""Step 0 of the NCAR transfer batch: build the converted 15-minute target files and the large-model runtime.
+"""Build the converted 15-minute target files and the large-model runtime.
 
 ``convert``  builds, with the existing converters (``transfer_external.convert`` and ``powder15.ensure_powder15``, unchanged), every converted
              15-minute file the transfer batch reads: AERPAW/ARA/COSMOS (``transfer_external_intervals.csv``), the June-July POWDER runs
@@ -10,8 +10,8 @@
              caches GPT-2, BERT and MOMENT-1-small under ``work/hf-cache`` and the TimeRAN checkpoint, removes any duplicate NumPy from
              ``pylibs``, then checks in a fresh offline process (``HF_HUB_OFFLINE=1``) that every backbone loads from the cache.
 
-    python -m experiments.src.transfer_prepare convert --output-key transfer-ncar-2026-11/step0/conversions.json
-    python -m experiments.src.transfer_prepare setup --output-key transfer-ncar-2026-11/step0/setup.json
+    python -m experiments.src.transfer_prepare convert --output-key transfer/checks/conversions.json
+    python -m experiments.src.transfer_prepare setup --output-key transfer/checks/setup.json
 """
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ def cmd_convert(a: argparse.Namespace) -> None:
     p15 = [remote(powder15_one).remote(n, b, a.repo_root) for n in SIX for b in ("600_800", "2400_2600")]
     rows = ray.get(refs) + [r for chunk in ray.get(p15) for r in chunk]
     failed = [r for r in rows if not r["ok"]]
-    print(f"[ncar-prep] {len(rows)} files, {len(failed)} failed", flush=True)
+    print(f"[transfer-prep] {len(rows)} files, {len(failed)} failed", flush=True)
     for r in failed:
         print(json.dumps(r), flush=True)
     if a.output_key:
@@ -218,7 +218,7 @@ def main(argv=None) -> None:
     for name in ("convert", "setup", "fingerprint"):
         s = sub.add_parser(name)
         s.add_argument("--repo-root", default=REPO_ROOT)
-        s.add_argument("--address", default="auto")
+        s.add_argument("--address", default=None)
         s.add_argument("--output-key", default=None)
         s.add_argument("--node", default=None, help="pin the setup to this node (IP or hostname substring); default: any node")
         if name == "fingerprint":

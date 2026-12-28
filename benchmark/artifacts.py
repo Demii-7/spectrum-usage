@@ -1,7 +1,7 @@
 """Upload a trained model's weights, with a metadata sidecar, to the results bucket.
 
 Every runner that trains a model should call :func:`save_artifact` before its scratch directory is deleted, so the weights
-and the exact settings that produced them survive the Ray lease. Two objects are written::
+and the exact settings that produced them outlive the Ray cluster. Two objects are written::
 
     <key_prefix>/<name>            the weights file, unchanged
     <key_prefix>/<name>.meta.json  config, seed, code revision, host, size, sha256, timestamp

@@ -1,7 +1,7 @@
 """Spectral-context ablation (full context vs region-only) with inherited hyperparameters, on any Ray cluster.
 
 Standalone like ``fixed_train``: each model's selected configuration is rebuilt from the
-``*_run_costs.json`` next to its exported checkpoint (no search, no MinIO campaign state). For every
+``*_run_costs.json`` next to its exported checkpoint (no search). For every
 (model, non-noise region, condition, seed) one model is trained and its test error over the region's bins
 is recorded. ``region_only`` replaces all other bins with noise-floor values; both conditions compute the
 loss over the target region only, so the comparison isolates whether out-of-region bins help.
@@ -244,7 +244,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--reverse", action="store_true", help="process the remaining cells in reverse order (for a second driver on another cluster)")
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="oct2026-spectral-context")
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 

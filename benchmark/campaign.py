@@ -1,7 +1,7 @@
 """One model, end to end: search -> best configuration -> five seeds -> checkpoint export.
 
 Run one driver per model as a Ray job. Every stage is idempotent: a stage that has
-already finished is skipped (a marker is written to MinIO), and an interrupted
+already finished is skipped (a marker is written to storage), and an interrupted
 search or replicate stage is restored and its unfinished/errored trials rerun. It is
 therefore always safe to resubmit the same command.
 """
@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import tempfile
 import time
 import traceback
@@ -20,12 +19,13 @@ from typing import Any, Callable
 import yaml
 
 from benchmark.registry import get_model_spec
+from benchmark.storage import default_bucket, ray_storage, spectrum_s3_client
 
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
 STAGES = ("search", "replicate", "export")
 
 
-# --- completion markers and status, stored next to the Ray experiments in MinIO ------------
+# --- completion markers and status, stored next to the Ray Tune experiments ------------
 
 def _marker_path(bucket: str, prefix: str, model: str, name: str) -> str:
     return f"{bucket}/{prefix.strip('/')}/_campaign/{model}.{name}"
@@ -77,8 +77,7 @@ def _search_argv(args: argparse.Namespace) -> list[str]:
     argv = ["--config", str(args.config), "--models", args.model,
             "--candidates", str(args.candidates),
             "--output-dir", str(args.output_dir),
-            "--minio-bucket", args.bucket, "--minio-prefix", args.prefix,
-            "--minio-endpoint", args.endpoint,
+            "--bucket", args.bucket, "--prefix", args.prefix,
             "--grace-period", str(args.grace_period),
             "--reduction-factor", str(args.reduction_factor),
             "--brackets", str(args.brackets),
@@ -93,7 +92,7 @@ def _replicate_argv(args: argparse.Namespace) -> list[str]:
     argv = ["--config", str(args.config), "--model", args.model,
             "--search-path", f"{args.bucket}/{args.prefix.strip('/')}/{args.model}-search",
             "--output-dir", str(args.output_dir),
-            "--bucket", args.bucket, "--prefix", args.prefix, "--endpoint", args.endpoint,
+            "--bucket", args.bucket, "--prefix", args.prefix,
             "--max-concurrent", str(args.max_concurrent_replicate),
             "--seeds", *[str(seed) for seed in args.seeds],
             "--max-failures", str(args.max_failures), "--resume"]
@@ -105,24 +104,18 @@ def _replicate_argv(args: argparse.Namespace) -> list[str]:
 def _reference_argv(args: argparse.Namespace) -> list[str]:
     return ["--model", args.model, "--config", str(args.config),
             "--output-dir", str(args.output_dir), "--bucket", args.bucket,
-            "--prefix", args.prefix, "--endpoint", args.endpoint,
+            "--prefix", args.prefix,
             "--max-failures", str(args.max_failures), "--resume"]
 
 
-def export_checkpoints(args: argparse.Namespace, fs, representation: str, experiment: str) -> int:
-    """Copy final seed checkpoints (+ cost JSON) from MinIO to the Chameleon bucket.
-
-    MinIO sits on a single node's disk, so this keeps a second copy under a new prefix;
-    it never writes to the existing ``checkpoints/`` prefix.
-    """
+def export_checkpoints(args: argparse.Namespace, representation: str, experiment: str) -> int:
+    """Copy the weights and costs of the final runs out of the Ray Tune folders, to ``--export-prefix``, where the later evaluations look."""
     from ray import tune
 
-    from benchmark.storage import spectrum_s3_client
-
     client = spectrum_s3_client()
-    bucket = args.export_bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
-    analysis = tune.ExperimentAnalysis(
-        f"{args.bucket}/{args.prefix.strip('/')}/{experiment}", storage_filesystem=fs)
+    bucket = args.export_bucket or default_bucket()
+    path, fs = ray_storage(args.bucket, args.prefix, experiment)
+    analysis = tune.ExperimentAnalysis(path, storage_filesystem=fs)
     manifest, uploaded = [], 0
     for result in tune.ResultGrid(analysis):
         if result.error is not None or result.checkpoint is None:
@@ -155,33 +148,28 @@ def run_campaign(args: argparse.Namespace) -> None:
     from benchmark import lookback_mean_eval
     from benchmark import replicate
     from benchmark import run as search_run
-    from benchmark.replicate import _s3_filesystem
 
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     representation = str(config["data"]["representation"]).lower()
     spec = get_model_spec(args.model)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    # Credentials come from the job environment; MinIO endpoint/region from the flags.
-    from benchmark.storage import MinIOConfig
-
-    os.environ.update(MinIOConfig(args.bucket, args.prefix, args.endpoint).environment())
-    fs = _s3_filesystem(args.endpoint)
+    root, fs = ray_storage(args.bucket)
 
     if spec.status == "reference_only":
-        run_stage(fs, args.bucket, args.prefix, args.model, "replicate",
+        run_stage(fs, root, args.prefix, args.model, "replicate",
                   lambda: lookback_mean_eval.main(_reference_argv(args)))
         return
 
-    run_stage(fs, args.bucket, args.prefix, args.model, "search",
+    run_stage(fs, root, args.prefix, args.model, "search",
               lambda: search_run.main(_search_argv(args)))
-    run_stage(fs, args.bucket, args.prefix, args.model, "replicate",
+    run_stage(fs, root, args.prefix, args.model, "replicate",
               lambda: replicate.main(_replicate_argv(args)))
     if not args.skip_export:
         try:
-            run_stage(fs, args.bucket, args.prefix, args.model, "export",
-                      lambda: export_checkpoints(args, fs, representation, f"{args.model}-replicate"))
-        except Exception as error:  # checkpoints are still safe in MinIO
-            print(f"[campaign] {args.model}: export failed ({error}); checkpoints remain in MinIO",
+            run_stage(fs, root, args.prefix, args.model, "export",
+                      lambda: export_checkpoints(args, representation, f"{args.model}-replicate"))
+        except Exception as error:  # the weights are still in the Ray Tune folders
+            print(f"[campaign] {args.model}: export failed ({error}); the weights remain in the Ray Tune folders",
                   flush=True)
 
 
@@ -189,11 +177,10 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--prefix", required=True, help="MinIO prefix for this campaign")
+    parser.add_argument("--prefix", required=True, help="where this search keeps its results in storage")
     parser.add_argument("--output-dir", type=Path, required=True,
-                        help="Put this under the repo bind mount so manifests survive container restarts")
-    parser.add_argument("--bucket", default="spectrum-usage")
-    parser.add_argument("--endpoint", default="http://minio:9000")
+                        help="local folder for the plan of the search")
+    parser.add_argument("--bucket", default=default_bucket())
     parser.add_argument("--candidates", type=int, default=16)
     parser.add_argument("--grace-period", type=int, default=8)
     parser.add_argument("--reduction-factor", type=int, default=2)
@@ -204,7 +191,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--max-failures", type=int, default=2)
     parser.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS))
     parser.add_argument("--export-bucket", default=None,
-                        help="Chameleon bucket for the checkpoint copy (default: $SPECTRUM_S3_BUCKET or 'spectrum')")
+                        help="bucket for the copy of the weights (default: $SPECTRUM_S3_BUCKET or 'spectrum')")
     parser.add_argument("--export-prefix", default="checkpoints-oct2026")
     parser.add_argument("--skip-export", action="store_true")
     return parser.parse_args(argv)

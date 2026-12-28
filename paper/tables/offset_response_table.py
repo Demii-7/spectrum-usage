@@ -1,4 +1,4 @@
-"""Summarize the constant-offset response test (``experiments.src.offset_response``) from the durable bucket.
+"""Summarize the constant-offset response test (``experiments.src.offset_response``) from storage.
 
 Reads ``offset-response-oct2026/<band>/<receiver>/<rep>/<model>/seed-N/summary.json`` and prints, per band and model, the gain
 (forecast shift / input offset) at several offsets and horizons, averaged over seeds and receivers. Gain 1 = the level is carried through

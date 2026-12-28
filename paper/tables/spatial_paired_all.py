@@ -44,7 +44,7 @@ EXPECTED = {"linearar4d": (40, 41, 42, 43, 44), "residuallinearar4d": (40, 41, 4
             "residualconvlstm": (40, 41, 42, 43, 44), "dswinlstm_i": (40, 41, 42, 43, 44), "lookbackmean4d": (42,),
             "revinmlp": (40, 41, 42), "revinmlp_nbr": (40, 41, 42)}
 NOTES = {"dswinlstm_i": "inherited:1min-r2 configuration (no 15-minute search; a reduced search is running); seeds 40-44 of that configuration",
-         "residualconvlstm": "weights of finals trained on the UC or final cluster (same winner configuration; see CAMPAIGN_STATUS)",
+         "residualconvlstm": "weights of the tuned finals",
          "revinmlp_nbr": "RevIN-MLP with the same bin at the other three core receivers as extra input channels (matched control)"}
 BASE_VARIANT = "core4-p2"
 

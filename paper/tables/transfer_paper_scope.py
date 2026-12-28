@@ -1,14 +1,19 @@
-"""Rescore transfer cells of the NCAR batch on exactly the intervals listed in the paper's evaluation-set table.
+"""Rescore the transfer cells on exactly the intervals listed in the paper's evaluation-set table.
 
 The batch scores every usable window of a target. The paper's table lists one interval per testbed, so for those targets this script
-restricts every stored forecast (``forecasts.npz`` of the model cells and of the item-1 baselines) to target times inside the listed
-interval and recomputes the error. Nothing is re-run; reads ``transfer-ncar-2026-11/cells/`` and ``item1/``, writes a new table only.
+restricts every stored forecast (``forecasts.npz`` of the model cells and of the baselines) to target times inside the listed
+interval and recomputes the error. Nothing is re-run; reads ``transfer/cells/`` and ``baselines/``, writes a new table only.
 
     python -m paper.tables.transfer_paper_scope --stamp v1 --workers 32
 
-Output: ``s3://spectrum/transfer-ncar-2026-11/tables/paper-scope/<stamp>/transfer_paper_scope.csv`` (one row per cell and horizon).
+Output: ``s3://spectrum/transfer/tables/paper-scope/<stamp>/transfer_paper_scope.csv`` (one row per cell and horizon).
 """
 from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import argparse
 import io
@@ -37,7 +42,7 @@ def scope_of(target: str):
 
 
 def main(argv=None) -> None:
-    from paper.tables import ncar_transfer_tables as nt
+    from paper.tables import transfer_tables as nt
     from experiments.src.transfer_cells import load_npz, per_bin_table
     from benchmark.storage import spectrum_s3_client
 
@@ -49,11 +54,11 @@ def main(argv=None) -> None:
     metas = []
     for platform in ("aerpaw", "ara"):
         for regime in REGIMES:
-            for k in nt.list_keys(client, f"transfer-ncar-2026-11/cells/{regime}/{platform}/"):
+            for k in nt.list_keys(client, f"transfer/cells/{regime}/{platform}/"):
                 m = nt.parse_cell(k)
                 if m and scope_of(m["target"]):
                     metas.append(m)
-        for k in nt.list_keys(client, f"transfer-ncar-2026-11/item1/{platform}/"):
+        for k in nt.list_keys(client, f"transfer/baselines/{platform}/"):
             m = nt.parse_baseline(k)
             if m and scope_of(m["target"]):
                 metas.append({**m, "model": m["baseline"], "rep": "baseline", "source": "baseline", "condition": "baseline",
@@ -80,7 +85,7 @@ def main(argv=None) -> None:
     with ThreadPoolExecutor(a.workers) as pool:
         rows = [r for rs in pool.map(one, metas) for r in rs]
     out = pd.DataFrame(rows)
-    key = f"transfer-ncar-2026-11/tables/paper-scope/{a.stamp}/transfer_paper_scope.csv"
+    key = f"transfer/tables/paper-scope/{a.stamp}/transfer_paper_scope.csv"
     client.put_object(Bucket=nt.BUCKET, Key=key, Body=out.to_csv(index=False).encode())
     print(f"[scope] wrote s3://{nt.BUCKET}/{key} ({len(out)} rows)", flush=True)
     pd.set_option("display.width", 250)

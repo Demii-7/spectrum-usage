@@ -1,25 +1,24 @@
-"""NCAR transfer batch: tables for brief items 3, 4, 4b, 5, 9 and 10 from the saved per-window arrays and per-bin metrics.
+"""Tables of the transfer results, from the saved per-window arrays and per-bin metrics.
 
 Inputs (``s3://spectrum``):
-  ``transfer-ncar-2026-11/cells/<regime>/<platform>/<site>/<run>[-week2]/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (``experiments.src.transfer_score_cells``)
-  ``transfer-ncar-2026-11/item5/from-<source band>/<regime>/powder/<node>/<run>/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (cross-band)
-  ``transfer-ncar-2026-11/item5-arm/...``  (same layout: ARM reruns of cross-band cells first scored on the x86 CPU workers; they replace the item5 cell)
-  ``transfer-ncar-2026-11/item1/<target key>/<baseline>/``  (item-1 baselines, identical windows to the model cells)
-  ``transfer-ncar-2026-11/item3/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/``  (``experiments.src.transfer_score_target_trained``)
+  ``transfer/cells/<regime>/<platform>/<site>/<run>[-week2]/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (``experiments.src.transfer_score_cells``)
+  ``transfer/new-frequency/from-<source band>/<regime>/powder/<node>/<run>/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (cross-band)
+  ``transfer/baselines/<target key>/<baseline>/``  (the simple baselines, identical windows to the model cells)
+  ``transfer/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/``  (``experiments.src.transfer_score_target_trained``)
 each with ``per_bin.csv`` and ``forecasts.npz`` (``experiments.src.transfer_cells``). A ``<model>/h<h>`` directory is a direct model trained for
 horizon h (scored at h only); a model directory without ``h<h>`` is a rolled-out one-step model (scored at every horizon; we keep 4/12/24/48).
 
-Levels (brief): per bin (one row per cell, bin, horizon, seed); per receiver = mean over bins (and over a receiver's runs, e.g. the two
+Levels: per bin (one row per cell, bin, horizon, seed); per receiver = mean over bins (and over a receiver's runs, e.g. the two
 June-July runs), per seed; per target group = mean over receivers, per seed; summary rows = mean over seeds and the standard error across
-seeds (sd / sqrt(n)). Metrics MAE, MSE, RMSE (mean over bins of the per-bin RMSE, as the brief's "mean over bins"; ``rmse_pooled_db`` =
+seeds (sd / sqrt(n)). Metrics MAE, MSE, RMSE (mean over bins of the per-bin RMSE, ``rmse_pooled_db`` =
 sqrt(MSE) also given), MAPE = MAPE of linear power (``mape_linear_pct``, the scoring code's primary MAPE) and MAPE of dBm values.
 Conditions: frozen (A), centered (B), refit (C), mean-only refit (Cm). Seeds: those of the existing transfer runs (40-44; TCN 40/41/43/44;
 Time-LLM 40-42); other seeds present in S3 are ignored.
 
-    # on NCAR (reads S3, writes s3://spectrum/transfer-ncar-2026-11/tables/<stamp>/ and runs/ncar-tables/<stamp>/):
-    python paper/tables/ncar_transfer_tables.py build [--items 3 4 4b 5 9 10] [--workers 16]
-    # locally, after copying the build outputs into paper/results/: add TSS-LCD (item 6) and 4D (item 7) rows to transfer_combined.csv
-    python paper/tables/ncar_transfer_tables.py merge
+    # reads storage; writes transfer/tables/<stamp>/ there and runs/transfer-tables/<stamp>/ here
+    python paper/tables/transfer_tables.py build [--items target-trained level-split external new-frequency july combined] [--workers 16]
+    # after copying the outputs into paper/results/: add the TSS-LCD and 4D rows to transfer_combined.csv
+    python paper/tables/transfer_tables.py merge
 """
 from __future__ import annotations
 
@@ -39,7 +38,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from benchmark.paths import REPO_ROOT  # noqa: E402
 
 BUCKET = "spectrum"
-ROOT = "transfer-ncar-2026-11"
+ROOT = "transfer"
 HORIZONS = (4, 12, 24, 48)
 SEEDS = {"temporalconvnet": (40, 41, 43, 44), "timellm": (40, 41, 42)}
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
@@ -49,7 +48,7 @@ METRICS = ("mae_db", "mse_db2", "rmse_db", "rmse_pooled_db", "mape_linear_pct", 
            "mae_after_per_bin_offset", "rmse_after_per_bin_offset")
 CORE_METRICS = ("mae_db", "mse_db2", "rmse_db", "mape_linear_pct")
 BASELINES = ("tuned_median", "same_time_yesterday", "lookbackmean24h", "persistence")
-LEVEL_KEEPING = ("revinmlp", "patchtst", "ofa", "timellm", "moment_lp", "timeran_lp", "nlinear", "residuallinearar1d", "residuallinearar2d")
+LEVEL_KEEPING = ("revinmlp", "patchtst", "ofa", "timellm", "moment_lp", "timeran_lp", "residuallinearar1d", "residuallinearar2d")
 SHIFT = {"core4_week2": "later interval", "heldout_week2": "later interval, new collection points", "heldout_oct": "new collection points", "july_core4": "separate collection",
          "july_other": "separate collection", "aerpaw": "AERPAW", "ara": "ARA", "cosmos": "COSMOS", "core4_oct": "in distribution (reference)",
          "crossband_800_1000": "new frequency", "crossband_5725_5925": "new frequency"}
@@ -76,11 +75,11 @@ def group_of(platform: str, site: str, run: str, band: str) -> str:
 
 
 def parse_cell(key: str) -> dict | None:
-    """Metadata of a model cell's per_bin.csv key (cells or item5)."""
+    """Metadata of a model cell's per_bin.csv key (``cells`` or ``new-frequency``)."""
     parts = key.split("/")
     if parts[1] == "cells":
         source_band, rest = None, parts[2:]
-    elif parts[1] in ("item5", "item5-arm"):              # item5-arm: ARM reruns of cells first scored on the x86 CPU workers
+    elif parts[1] == "new-frequency":
         source_band, rest = parts[2].removeprefix("from-"), parts[3:]
     else:
         return None
@@ -98,8 +97,8 @@ def parse_cell(key: str) -> dict | None:
 
 
 def parse_baseline(key: str) -> dict | None:
-    parts = key.split("/")                                     # transfer-ncar-2026-11/item1/<platform>/<site>/<run>/<band>/<name>/per_bin.csv
-    if len(parts) != 8 or parts[1] != "item1":
+    parts = key.split("/")                                     # transfer/baselines/<platform>/<site>/<run>/<band>/<name>/per_bin.csv
+    if len(parts) != 8 or parts[1] != "baselines":
         return None
     platform, site, run, band, name = parts[2:7]
     return {"key": key, "baseline": name, "platform": platform, "site": site, "receiver": receiver_of(site), "run": run, "target_band": band,
@@ -107,8 +106,8 @@ def parse_baseline(key: str) -> dict | None:
 
 
 def parse_tt(key: str) -> dict | None:
-    parts = key.split("/")                                     # .../item3/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/per_bin.csv
-    platform, site, run, band, h, seed = parts[3:9]
+    parts = key.split("/")                                     # transfer/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/per_bin.csv
+    platform, site, run, band, h, seed = parts[2:8]
     return {"key": key, "model": "revinmlp_target_trained", "rep": "2d", "source": "direct", "trained_horizon": int(h[1:]),
             "condition": "target-trained", "regime": "TT", "source_band": band, "target_band": band, "platform": platform, "site": site,
             "receiver": site, "run": run, "group": platform, "shift": SHIFT[platform], "target": f"{platform}/{site}/{run}/{band}",
@@ -254,8 +253,8 @@ def restrict_windows(mats: dict, h: int, first_target: pd.Timestamp, last_target
     return np.asarray(keep)
 
 
-def item3(client, cells_meta, base_meta, tt_meta, workers) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Frozen transfer of every model at AERPAW/ARA/COSMOS, item-1 baselines and the target-trained RevIN-MLP, all on the target-trained
+def target_trained_windows(client, cells_meta, base_meta, tt_meta, workers) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Frozen transfer of every model at AERPAW/ARA/COSMOS, the simple baselines and the target-trained RevIN-MLP, all on the target-trained
     test windows (target time >= first_test_target_time, per target and horizon)."""
     from experiments.src.transfer_cells import per_bin_table
 
@@ -315,7 +314,7 @@ def item3(client, cells_meta, base_meta, tt_meta, workers) -> tuple[pd.DataFrame
 
 
 def coverage(cells_meta, base_meta) -> pd.DataFrame:
-    """Present vs expected (target, seed, condition) cells per model and group. Expected targets = the item-1 targets of the group."""
+    """Present vs expected (target, seed, condition) cells per model and group. Expected targets = the baselines' targets of the group."""
     from experiments.src.transfer_regimes import intrinsic_class
 
     targets = pd.DataFrame(base_meta)[["group", "target_band", "target"]].drop_duplicates() if base_meta else pd.DataFrame()
@@ -359,20 +358,13 @@ def build(a) -> None:
         print(f"[tables] {name}: {len(frame)} rows", flush=True)
 
     t0 = time.time()
-    cells_meta = [m for m in (parse_cell(k) for k in list_keys(client, f"{ROOT}/cells/") + list_keys(client, f"{ROOT}/item5/")) if m]
-    rerun = [m for m in (parse_cell(k) for k in list_keys(client, f"{ROOT}/item5-arm/")) if m]
-    if rerun:                                                  # an ARM rerun replaces the item5 cell with the same identity
-        ident = lambda m: (m["model"], m["rep"], m["trained_horizon"], m["regime"], m["source_band"], m["target"], m["seed"])
-        replaced = {ident(m) for m in rerun}
-        before = len(cells_meta)
-        cells_meta = [m for m in cells_meta if ident(m) not in replaced] + rerun
-        print(f"[tables] item5-arm: {len(rerun)} cells replace {before + len(rerun) - len(cells_meta)} item5 cells", flush=True)
-    base_meta = [m for m in (parse_baseline(k) for k in list_keys(client, f"{ROOT}/item1/")) if m]
-    tt_meta = [parse_tt(k) for k in list_keys(client, f"{ROOT}/item3/target-trained/")]
+    cells_meta = [m for m in (parse_cell(k) for k in list_keys(client, f"{ROOT}/cells/") + list_keys(client, f"{ROOT}/new-frequency/")) if m]
+    base_meta = [m for m in (parse_baseline(k) for k in list_keys(client, f"{ROOT}/baselines/")) if m]
+    tt_meta = [parse_tt(k) for k in list_keys(client, f"{ROOT}/target-trained/")]
     print(f"[tables] {len(cells_meta)} model cells, {len(base_meta)} baseline cells, {len(tt_meta)} target-trained cells "
           f"({time.time() - t0:.0f}s)", flush=True)
     cov = coverage(cells_meta, base_meta)
-    put("ncar_transfer_coverage.csv", cov)
+    put("transfer_coverage.csv", cov)
 
     per_bin = read_per_bin(client, cells_meta, a.workers)
     base_pb = read_per_bin(client, base_meta, a.workers)
@@ -394,9 +386,9 @@ def build(a) -> None:
     rec_s["mae_ratio_tuned_median"] = rec_s["mae_db"] / rec_s["tuned_median_mae_db"]
     rec_s["mae_ratio_same_time_yesterday"] = rec_s["mae_db"] / rec_s["same_time_yesterday_mae_db"]
     both = finish(pd.concat([rec_s, grp], ignore_index=True))
-    put("ncar_transfer_all_levels.csv", both)
-    put("ncar_transfer_target_level.csv", finish(tgt_s))
-    put("ncar_transfer_target_seed_level.csv", tgt[MODEL_KEYS + ["target", "receiver", "horizon", "seed", "n_windows", "mae_db", "mse_db2",
+    put("transfer_all_levels.csv", both)
+    put("transfer_target_level.csv", finish(tgt_s))
+    put("transfer_target_seed_level.csv", tgt[MODEL_KEYS + ["target", "receiver", "horizon", "seed", "n_windows", "mae_db", "mse_db2",
                                                                   "rmse_pooled_db", "mape_linear_pct"]])
 
     # per-bin files (S3 only) per shift and model, with an index
@@ -409,23 +401,23 @@ def build(a) -> None:
     cell_index["forecasts_key"] = cell_index.per_bin_key.str.replace("per_bin.csv", "forecasts.npz", regex=False)
 
     items = set(a.items)
-    if "4" in items:                                         # level / dynamics split
+    if "level-split" in items:                                         # level / dynamics split
         cols = MODEL_KEYS + ["level", "receiver", "horizon", "n_seeds", "n_windows", "mae_db", "mae_after_per_bin_offset", "rmse_db",
                              "rmse_after_per_bin_offset", "share_removed", "mae_db_se", "mae_after_per_bin_offset_se", "share_removed_se"]
         split = both[[c for c in cols if c in both]].rename(columns={"mae_db": "mae_raw", "rmse_db": "rmse_raw"})
         split = split[split.group != "core4_week2"]
         put("transfer_error_split.csv", finish(split))
-    if "3" in items and tt_meta:
-        t3, pb3 = item3(client, cells_meta, base_meta, tt_meta, a.workers)
+    if "target-trained" in items and tt_meta:
+        t3, pb3 = target_trained_windows(client, cells_meta, base_meta, tt_meta, a.workers)
         put("transfer_vs_target_trained.csv", t3)
-        put("per_bin/item3_target_trained_windows.csv.gz", pb3, local=False)
-        index.append({"shift": "item3 (target-trained windows)", "model": "all", "rows": len(pb3), "s3_key": f"{s3_out}/per_bin/item3_target_trained_windows.csv.gz"})
+        put("per_bin/target_trained_windows.csv.gz", pb3, local=False)
+        index.append({"shift": "target-trained windows", "model": "all", "rows": len(pb3), "s3_key": f"{s3_out}/per_bin/target_trained_windows.csv.gz"})
         tt_split = t3[t3.model == "revinmlp_target_trained"][[c for c in ["model", "rep", "source", "condition", "source_band", "target_band",
                                                                           "shift", "group", "level", "receiver", "horizon", "n_seeds",
                                                                           "n_windows", "mae_db", "mae_after_per_bin_offset", "rmse_db",
                                                                           "rmse_after_per_bin_offset", "share_removed"] if c in t3]]
         put("transfer_error_split_target_trained.csv", tt_split.rename(columns={"mae_db": "mae_raw", "rmse_db": "rmse_raw"}))
-    if "4b" in items:
+    if "external" in items:
         ext = both[(both.model.isin(LEVEL_KEEPING)) & (both.condition == "frozen") & both.group.isin(["aerpaw", "ara", "cosmos", "core4_oct"])]
         put("transfer_external_per_receiver.csv", ext)
         pb = per_bin[(per_bin.model.isin(LEVEL_KEEPING)) & (per_bin.condition == "frozen") & per_bin.group.isin(["aerpaw", "ara", "cosmos", "core4_oct"])]
@@ -438,16 +430,16 @@ def build(a) -> None:
         pbs["mae_ratio_tuned_median"] = pbs["mae_db"] / pbs["tuned_median"]
         pbs["mae_ratio_same_time_yesterday"] = pbs["mae_db"] / pbs["same_time_yesterday"]
         pbs = pbs.rename(columns={"tuned_median": "tuned_median_mae_db", "same_time_yesterday": "same_time_yesterday_mae_db"})
-        put("per_bin/item4b_external_per_bin.csv.gz", finish(pbs), local=False)
-        index.append({"shift": "item4b external per bin (seed mean)", "model": "level-keeping", "rows": len(pbs),
-                      "s3_key": f"{s3_out}/per_bin/item4b_external_per_bin.csv.gz"})
-    if "5" in items:
+        put("per_bin/external_per_bin.csv.gz", finish(pbs), local=False)
+        index.append({"shift": "external per bin (seed mean)", "model": "level-keeping", "rows": len(pbs),
+                      "s3_key": f"{s3_out}/per_bin/external_per_bin.csv.gz"})
+    if "new-frequency" in items:
         cb = both[both.group.str.startswith("crossband")]
         put("transfer_crossband.csv", cb)
         put("transfer_crossband_pairs.csv", pairs(rec))
-    if "9" in items:
+    if "july" in items:
         put("transfer_july_all_regimes_v2.csv", july_v2(rec, base_rec))
-    if "10" in items:
+    if "combined" in items:
         comb = both[(both.level == "group") & (both.group != "core4_oct")].copy()
         put("transfer_combined.csv", comb)
         put("transfer_combined_per_bin_index.csv", cell_index)
@@ -515,7 +507,7 @@ def july_v2(rec: pd.DataFrame, base_rec: pd.DataFrame) -> pd.DataFrame:
 
 
 def merge(a) -> None:
-    """Local: append TSS-LCD (item 6) and neural/linear 4D (item 7) group rows to transfer_combined.csv when their files exist."""
+    """Local: append TSS-LCD and neural/linear 4D group rows to transfer_combined.csv when their files exist."""
     res = Path("paper/results")
     comb = pd.read_csv(res / "transfer_combined.csv")
     added = []
@@ -525,8 +517,8 @@ def merge(a) -> None:
         if "level" in t:
             t = t[t.level == "group"]
         t = t.rename(columns={"case": "group_case"})
-        t["shift"] = t.get("group_case", pd.Series(dtype=str)).map({"6a": "new collection points", "6b": "separate collection",
-                                                                     "6c": "new frequency"})
+        t["shift"] = t.get("group_case", pd.Series(dtype=str)).map({"new-receivers": "new collection points", "june-july": "separate collection",
+                                                                     "new-frequency": "new frequency"})
         t["model"], t["rep"], t["source"] = "tsslcd", "4d", "eval-only"
         t["spectral_context"], t["spatial_context"] = "yes", "yes"
         added.append(t)
@@ -538,7 +530,7 @@ def merge(a) -> None:
         added.append(s)
     out = pd.concat([comb] + added, ignore_index=True, sort=False) if added else comb
     out.to_csv(res / "transfer_combined.csv", index=False)
-    print(f"[merge] transfer_combined.csv: {len(comb)} model rows + {sum(len(x) for x in added)} rows from items 6/7")
+    print(f"[merge] transfer_combined.csv: {len(comb)} model rows + {sum(len(x) for x in added)} TSS-LCD and 4D rows")
 
 
 def check(a) -> None:
@@ -547,7 +539,7 @@ def check(a) -> None:
     d = Path(a.dir)
     res = Path("paper/results")
     rows = []
-    tgt = pd.read_csv(d / "ncar_transfer_target_seed_level.csv")
+    tgt = pd.read_csv(d / "transfer_target_seed_level.csv")
     raw = pd.read_csv(res / "transfer_all_raw.csv")
     raw = raw[raw.regime.isin(list(CONDITION))]
     raw = raw[raw.apply(lambda r: r.seed in SEEDS.get(r.model, DEFAULT_SEEDS), axis=1)]
@@ -577,7 +569,7 @@ def check(a) -> None:
                               stored=bj.mae_t12_stored, mae_db=bj.mae_t12)[["stored_table", "target", "model", "rep", "source", "condition",
                                                                             "horizon", "stored", "mae_db", "diff"]])
     out = pd.concat(rows, ignore_index=True)
-    out.to_csv(d / "ncar_transfer_check_differences.csv", index=False)
+    out.to_csv(d / "transfer_check_differences.csv", index=False)
     pd.set_option("display.width", 250)
     print(out.to_string() if len(out) else "[check] no difference above 0.01 dB")
 
@@ -586,7 +578,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     b = sub.add_parser("build")
-    b.add_argument("--items", nargs="+", default=["3", "4", "4b", "5", "9", "10"])
+    b.add_argument("--items", nargs="+", default=["target-trained", "level-split", "external", "new-frequency", "july", "combined"])
     b.add_argument("--workers", type=int, default=16)
     b.add_argument("--stamp", default=None)
     b.add_argument("--out-dir", default=f"{REPO_ROOT}/runs/transfer-tables")

@@ -1,4 +1,4 @@
-"""Part 1, 1 minute, every test window (stride 1): all five metrics for all models rescored on the common range, with the heuristics.
+"""Main comparison, 1 minute, every test window (stride 1): all five metrics for all models rescored on the common range, with the heuristics.
 
 Sources (``rescore.py`` records on 2026-10-27 20:00 to 11-03 20:00 UTC): ``rescored/checkpoints-oct2026*`` (600-800: the October 1D/2D/4D checkpoints, 5 seeds;
 the 1D LSTMs are thinned to one window in ten, disclosed in each record) and ``rescored/direct/1min`` (both bands: the direct finals at stride 1). 4D rows are

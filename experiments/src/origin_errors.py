@@ -279,7 +279,7 @@ def main(argv=None) -> None:
     p.add_argument("--skip-done", action="store_true")
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="origin-errors-oct2026")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

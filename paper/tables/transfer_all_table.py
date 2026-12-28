@@ -1,6 +1,6 @@
 """All final POWDER 15-minute models in transfer regimes A, B and C: aggregation of ``experiments.src.transfer_all`` and the earlier stage A/B runs.
 
-Sources (durable bucket): ``transfer-all-oct2026/<regime>/...`` (this runner: direct models A/B/C/Cm, rolled-out models C/Cm),
+Sources (storage): ``transfer-all-oct2026/<regime>/...`` (this runner: direct models A/B/C/Cm, rolled-out models C/Cm),
 ``transfer15-oct2026`` and ``transfer15-oct2026-B`` (rolled-out 1D/2D, POWDER guesthouse and law73, A and B),
 ``transfer15-external-oct2026/{A,B,baseline}`` (rolled-out 1D/2D, COSMOS/AERPAW/ARA, A and B, and the baselines on all targets).
 Regimes: A frozen; B per-window centering; C causal normalizer refit (mean and std, calibration = 24 h before the first scored origin);

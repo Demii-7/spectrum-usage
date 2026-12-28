@@ -838,7 +838,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--bands", nargs="+", default=list(BANDS))
     p.add_argument("--repo-root", default=REPO_ROOT)
     p.add_argument("--output-dir", required=True, help="relative to --repo-root, e.g. runs/claude/level-diagnostics/x")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--cpus-per-task", type=int, default=4)
     p.add_argument("--no-gbm", action="store_true")
     p.add_argument("--part", choices=("main", "sampling"), default="main",

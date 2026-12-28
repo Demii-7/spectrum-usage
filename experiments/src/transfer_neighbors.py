@@ -1,4 +1,4 @@
-"""NCAR transfer batch, item 8: RevIN-MLP with neighbours (``revinmlp_nbr``) at the held-out receivers guest house and law 73, frozen.
+"""RevIN-MLP with neighbours (``revinmlp_nbr``) at the held-out receivers guest house and law 73, frozen.
 
 The ``revinmlp_nbr`` finals (``direct-tuning/15min/<band>/revinmlp_nbr``, seeds 40-42, one model per horizon 4/12/24/48) were trained with the four
 core receivers side by side in slots humanities, madsen, moran, sage point (the order of the training files); each slot's forecast sees its own
@@ -15,8 +15,8 @@ band, shared by both neighbour choices and the plain model; the dropped count is
 their trained slots on the origins of ``experiments.src.neighbor_origin_errors`` (max horizon = trained horizon), to compare with
 ``origin-errors-oct2026``.
 
-Outputs: ``transfer-ncar-2026-11/item8/<band>/<target>/<model>[/<choice>]/h<h>/seed-N/{forecasts.npz, per_bin.csv}`` (``ncar_cells`` layout)
-and one record per (band, horizon, seed) ``transfer-ncar-2026-11/item8/<band>/records/h<h>-seed-N.json``.
+Outputs: ``transfer/neighbors/<band>/<target>/<model>[/<choice>]/h<h>/seed-N/{forecasts.npz, per_bin.csv}`` (``transfer_cells`` layout)
+and one record per (band, horizon, seed) ``transfer/neighbors/<band>/records/h<h>-seed-N.json``.
 
     python -m experiments.src.transfer_neighbors run --skip-done
     python -m experiments.src.transfer_neighbors table --out paper/results/transfer_revinmlp_neighbors.csv     # anywhere with S3 access
@@ -37,7 +37,7 @@ import numpy as np
 import pandas as pd
 from benchmark.paths import REPO_ROOT
 
-PREFIX = "transfer-ncar-2026-11/item8"
+PREFIX = "transfer/neighbors"
 SLOTS = ("humanities", "madsen", "moran", "sagepoint")        # training order of the neighbour model (data.files, concat: columns)
 TARGETS = ("guesthouse", "law73")
 NAMES = {"humanities": "humanities", "madsen": "madsen", "moran": "moran", "sagepoint": "sage point", "guesthouse": "guest house", "law73": "law 73"}
@@ -107,7 +107,7 @@ def load_final(client, bucket: str, model: str, band: str, horizon: int, seed: i
     if not final.get("ok") or "weights_key" not in final:
         raise ValueError(f"{model} h{horizon} seed {seed}: final not ok / no weights")
     config = json.loads(client.get_object(Bucket=bucket, Key=final["meta_key"])["Body"].read())["config"]
-    with tempfile.TemporaryDirectory(prefix="ncar-nbr-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="transfer-nbr-") as scratch:
         path = Path(scratch) / "m.pt"
         client.download_file(bucket, final["weights_key"], str(path))
         checkpoint = torch.load(path, map_location="cpu", weights_only=False)
@@ -125,17 +125,17 @@ def job(band: str, horizon: int, seed: int, args: dict[str, Any]) -> dict[str, A
     sys.path.insert(0, root)
     import torch
 
-    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src import transfer_cells
     from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     torch.set_num_threads(2)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     base = f"{args['prefix']}/{band}"
-    record: dict[str, Any] = {"kind": "ncar_neighbors", "band": band, "horizon": horizon, "seed": seed, "results": [],
+    record: dict[str, Any] = {"kind": "transfer_neighbors", "band": band, "horizon": horizon, "seed": seed, "results": [],
                               "code_revision": args.get("code_revision")}
     started = time.time()
-    freqs = ncar_cells.band_frequencies(band)
+    freqs = transfer_cells.band_frequencies(band)
     try:
         nbr, n_mean, n_std, n_prov = load_final(client, bucket, "revinmlp_nbr", band, horizon, seed)
         plain, p_mean, p_std, p_prov = load_final(client, bucket, "revinmlp", band, horizon, seed)
@@ -146,7 +146,7 @@ def job(band: str, horizon: int, seed: int, args: dict[str, Any]) -> dict[str, A
 
         def emit(target: str, model: str, choice: str | None, mats, extra: dict[str, Any]) -> None:
             cell = f"{base}/{target}/{model}" + (f"/{choice}" if choice else "") + f"/h{horizon}/seed-{seed}"
-            table = ncar_cells.save_cell(client, bucket, cell, mats, freqs)
+            table = transfer_cells.save_cell(client, bucket, cell, mats, freqs)
             e = mats[horizon]["pred"].astype(np.float64) - mats[horizon]["target"].astype(np.float64)
             lin = np.abs(np.power(10.0, e / 10.0) - 1.0) * 100.0
             dbm = np.abs(e) / np.maximum(np.abs(mats[horizon]["target"].astype(np.float64)), 1e-6) * 100.0
@@ -222,7 +222,7 @@ def cmd_run(a: argparse.Namespace) -> None:
             return False
 
     jobs = [(b, h, s) for b in a.bands for h in a.horizons for s in a.seeds if not (a.skip_done and done(b, h, s))]
-    print(f"[ncar-nbr] {len(jobs)} jobs", flush=True)
+    print(f"[transfer-nbr] {len(jobs)} jobs", flush=True)
     shared = {"repo_root": a.repo_root, "bucket": a.bucket, "prefix": a.prefix, "code_revision": a.code_revision}
     ray.init(address=a.address, ignore_reinit_error=True)
     remote = ray.remote(num_cpus=2, num_gpus=a.gpu_fraction, memory=8 * 2 ** 30, max_retries=1)(job)
@@ -233,11 +233,11 @@ def cmd_run(a: argparse.Namespace) -> None:
         finished, pending = ray.wait(pending, num_returns=1)
         r = ray.get(finished[0])
         shown = {f"{x['target']}/{x['model']}/{x['choice']}": round(x["mae_db"], 3) for x in r.get("results", [])}
-        print(f"[ncar-nbr] {r['band']} h{r['horizon']} seed{r['seed']} ok={r['ok']} {shown or r.get('error')} ({r['wall_seconds']}s)", flush=True)
+        print(f"[transfer-nbr] {r['band']} h{r['horizon']} seed{r['seed']} ok={r['ok']} {shown or r.get('error')} ({r['wall_seconds']}s)", flush=True)
 
 
 def cmd_table(a: argparse.Namespace) -> None:
-    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src import transfer_cells
     from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
@@ -267,7 +267,7 @@ def cmd_table(a: argparse.Namespace) -> None:
     grp["receiver"], grp["level"] = "guesthouse+law73", "group"
     table = pd.concat([recv, grp, seeds], ignore_index=True)
     for col, val in (("spectral_context", None), ("spatial_context", None)):
-        table[col] = [ncar_cells.tags(m)[col] for m in table.model]
+        table[col] = [transfer_cells.tags(m)[col] for m in table.model]
     table["condition"] = "frozen"
     table.to_csv(a.out, index=False)
     pd.set_option("display.width", 250)
@@ -290,7 +290,7 @@ def main(argv=None) -> None:
         s.add_argument("--prefix", default=PREFIX)
         s.add_argument("--bucket", default=None)
         s.add_argument("--code-revision", default=None)
-        s.add_argument("--address", default="auto")
+        s.add_argument("--address", default=None)
         s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)

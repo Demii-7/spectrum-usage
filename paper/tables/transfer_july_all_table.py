@@ -1,6 +1,6 @@
 """June-July POWDER ("Separate collection") transfer, all models and regimes: aggregation of the two result sets.
 
-Sources (durable bucket):
+Sources (storage):
   * ``transfer15-july-2026/{A,B,baseline}/powder/<site>/<run>/<band>/...``: the 11 core 1D/2D models, regimes A and B, and the persistence and
     lookback-mean baselines (``experiments.src.transfer_july``),
   * ``transfer-all-july-2026/<regime>/powder/<site>/<run>/<band>/<rep>/<model>[/h<h>]/seed-N/``: regimes C and Cm of the 1D/2D models and the direct and

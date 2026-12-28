@@ -60,7 +60,7 @@ def main(argv=None) -> None:
     r.add_argument("--bucket", default=None)
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--code-revision", default=None)
-    r.add_argument("--address", default="auto")
+    r.add_argument("--address", default=None)
     r.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

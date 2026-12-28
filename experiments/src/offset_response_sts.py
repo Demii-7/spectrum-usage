@@ -214,7 +214,7 @@ def main(argv=None) -> None:
     p.add_argument("--prefix", default="offset-response-sts-oct2026")
     p.add_argument("--tuning-prefix", default="tuning")
     p.add_argument("--code-revision", default=None)
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

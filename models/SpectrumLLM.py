@@ -12,8 +12,7 @@ framework description and leaves most numbers unassigned; it cites Time-LLM as i
 instantiation. Where the article states something, the article wins. Where the
 article is silent, the value is taken from Time-LLM's released code
 (github.com/KimMeen/Time-LLM @ b13e881f86cd0475ce1b72c17110430663334955, Apache-2.0)
-and tagged `[T:file:line]` below. The full item-by-item ledger is in
-training/SpectrumLLM/repro/TIMELLM_OFA_REFERENCE.md.
+and tagged `[T:file:line]` below.
 
 From the ARTICLE:
   - one patch token spans every channel, x_i in R^{N x P} where P = patch_length = 16 (its eq. in sec. IV-B)

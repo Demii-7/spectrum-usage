@@ -128,7 +128,7 @@ def main() -> None:
                 old_txt = f"{o.iloc[0].delta:+.3f}" if len(o) else "-"
                 lines.append(f"         {model:20s}  {int(g('shift96').n_seeds)}     {g('shift96').mae_real:.3f}    {g('shift96').delta:+.3f} [{g('shift96').ci_low:+.3f},{g('shift96').ci_high:+.3f}]   "
                              f"{g('shift144').delta:+.3f} [{g('shift144').ci_low:+.3f},{g('shift144').ci_high:+.3f}]    {old_txt}")
-    lines += ["", "Checks: real at the nearest cell (h3, pooled) against the reference values of the brief:"]
+    lines += ["", "Checks: real at the nearest cell (h3, pooled) against the reference values:"]
     for (model, band), ref in REFERENCE_H3.items():
         n = table[(table.band == band) & (table.model == model) & (table.readout == "nearest_cell") & (table.receiver == "pooled") & (table.horizon_set == "h3") & (table["mode"] == "shift96")]
         if len(n):

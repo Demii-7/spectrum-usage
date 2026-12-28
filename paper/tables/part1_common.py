@@ -1,4 +1,4 @@
-"""Shared helpers for the Part 1 per-horizon tables: all five metrics (MAE, MSE, RMSE, MAPE in linear power and in dBm), long CSV, one printed table per metric."""
+"""Shared helpers for the per-horizon tables: all five metrics (MAE, MSE, RMSE, MAPE in linear power and in dBm), long CSV, one printed table per metric."""
 from __future__ import annotations
 
 import json

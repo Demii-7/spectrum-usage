@@ -1,4 +1,4 @@
-"""Item 1 of the NCAR transfer batch: simple baselines on every transfer target, on the windows every model cell uses.
+"""Simple baselines on every transfer target, on the windows every model cell uses.
 
 Windows: ``transfer_all.prepare_target`` (task and converted file), ``transfer_2d.load_target(task, [file], impute=False, max_missing_gap=0)``
 and ``target_window_starts(lookback=96, max_horizon=48, stride=1, target_start, target_end)``, i.e. ``transfer15.evaluate_frozen``'s origins.
@@ -15,7 +15,7 @@ Baselines (all per bin, in dB):
                         Same-band targets use their band's K; the cross-band targets (800-1000, 5725-5925 MHz) have no own selection
                         and get both source bands' K (``tuned_median_k600_800``, ``tuned_median_k2400_2600``).
 
-Outputs: ``transfer-ncar-2026-11/item1/<target_key>/<baseline>/{summary.json, forecasts.npz, per_bin.csv}`` (``ncar_cells`` formats).
+Outputs: ``transfer/baselines/<target_key>/<baseline>/{summary.json, forecasts.npz, per_bin.csv}`` (``transfer_cells`` formats).
 
     python -m experiments.src.transfer_baselines run --skip-done
     python -m experiments.src.transfer_baselines table      # transfer_baselines.csv, index and the verification against stored baselines
@@ -37,7 +37,7 @@ import numpy as np
 import pandas as pd
 from benchmark.paths import REPO_ROOT
 
-PREFIX = "transfer-ncar-2026-11/item1"
+PREFIX = "transfer/baselines"
 LOOKBACK, HORIZONS = 96, (1, 4, 12, 24, 48)
 SELECTED_K_KEY = "median-study/selected_k.json"
 CORE4_NODES = {"humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1"}
@@ -163,7 +163,7 @@ def job(t: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             scored = t15.score_all(predictions, targets, bins, times)
             base = cell_base(t, name)
             nc.save_cell(client, bucket, base, mats, freqs)
-            summary = {"kind": "ncar_item1_baseline", "baseline": name, "target": ta.target_key(t), "group": t["group"],
+            summary = {"kind": "transfer_baseline", "baseline": name, "target": ta.target_key(t), "group": t["group"],
                        "platform": t["platform"], "site": t["site"], "receiver": receiver_of(t), "run": t["run"], "band": t["band"],
                        "window": t.get("window") or ("oct" if t["group"] in ("heldout_oct", "core4_oct") else "frozen_interval"),
                        "target_start": str(task.target_start), "target_end": str(task.target_end), "n_windows": int(len(starts)),
@@ -222,7 +222,7 @@ def cmd_run(a: argparse.Namespace) -> None:
             return all(exists(client, bucket, f"{cell_base(t, n)}/summary.json") for n in names)
         tgts = [t for t in tgts if not done(t)]
     shared = {"repo_root": a.repo_root, "bucket": bucket, "code_revision": revision, "selected_k": selected_k(client, bucket)}
-    print(f"[item1] {len(tgts)} targets, selected K {shared['selected_k']}, revision {revision[:12]}", flush=True)
+    print(f"[transfer-baselines] {len(tgts)} targets, selected K {shared['selected_k']}, revision {revision[:12]}", flush=True)
     ray.init(address=a.address, ignore_reinit_error=True)
     queue, pending, ok, failed = list(tgts), {}, 0, 0
     remote = ray.remote(num_cpus=2, num_gpus=0, memory=int(a.memory_gb * 2 ** 30), max_retries=1)(job)
@@ -238,9 +238,9 @@ def cmd_run(a: argparse.Namespace) -> None:
             row = {"ok": False, "target": str(t), "error": f"{type(error).__name__}: {str(error)[:300]}"}
         ok += bool(row.get("ok"))
         failed += not row.get("ok")
-        print(f"[item1] {row.get('target')} ok={row.get('ok')} n={row.get('n_windows')} {row.get('mae')} {row.get('error', '')} "
+        print(f"[transfer-baselines] {row.get('target')} ok={row.get('ok')} n={row.get('n_windows')} {row.get('mae')} {row.get('error', '')} "
               f"({row.get('wall_seconds')}s) [{len(queue) + len(pending)} left]", flush=True)
-    print(f"[item1] done: {ok} ok, {failed} failed", flush=True)
+    print(f"[transfer-baselines] done: {ok} ok, {failed} failed", flush=True)
 
 
 # --------------------------------------------------------------------------------------------- table
@@ -280,14 +280,14 @@ def cmd_table(a: argparse.Namespace) -> None:
           .agg(n_receivers=("n_receivers", "first"), n_windows=("n_windows", "first"), **{m: (m, "mean") for m in METRICS}).reset_index()
           .assign(horizon="mean_4h", k=None))
     table = pd.concat([table.astype({"horizon": object}), m4], ignore_index=True)
-    out = Path(a.repo_root) / "runs" / "ncar-tx" if a.local_out is None else Path(a.local_out)
+    out = Path(a.repo_root) / "runs" / "transfer-tx" if a.local_out is None else Path(a.local_out)
     payload = {"transfer_baselines.csv": table.to_csv(index=False),
                "transfer_baselines_per_bin_index.csv": pd.DataFrame(index).sort_values(["group", "target", "baseline"]).to_csv(index=False),
                "transfer_baselines_verification.csv": verify(client, bucket, summaries).to_csv(index=False)}
     stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     for name, text in payload.items():
         client.put_object(Bucket=bucket, Key=f"{PREFIX}/tables/{stamp}/{name}", Body=text.encode())
-        print(f"[item1] wrote s3://{bucket}/{PREFIX}/tables/{stamp}/{name}", flush=True)
+        print(f"[transfer-baselines] wrote s3://{bucket}/{PREFIX}/tables/{stamp}/{name}", flush=True)
     pd.set_option("display.width", 250)
     g = table[(table.level == "group") & (table.horizon == "mean_4h")]
     print(g.pivot_table(index=["group", "band"], columns="baseline", values="mae_db").round(3).to_string())
@@ -321,8 +321,8 @@ def verify(client, bucket: str, summaries) -> pd.DataFrame:
             for h, m in s["metrics"].items():
                 if h in d["metrics"]:
                     rows.append({"check": "baseline", "group": d["group"], "target": tk, "baseline": d["baseline"], "stored_key": c, "found": True,
-                                 "horizon": int(h), "stored_mae": m["mae_db"], "ncar_mae": d["metrics"][h]["mae_db"],
-                                 "diff": d["metrics"][h]["mae_db"] - m["mae_db"], "stored_n_origins": s.get("n_origins"), "ncar_n_windows": d["n_windows"]})
+                                 "horizon": int(h), "stored_mae": m["mae_db"], "rescored_mae": d["metrics"][h]["mae_db"],
+                                 "diff": d["metrics"][h]["mae_db"] - m["mae_db"], "stored_n_origins": s.get("n_origins"), "rescored_n_windows": d["n_windows"]})
     # origin sets: our persistence origins against one stored model cell per group (revinmlp h4 seed 40, frozen)
     seen = set()
     for k, d in summaries:
@@ -348,7 +348,7 @@ def verify(client, bucket: str, summaries) -> pd.DataFrame:
         ours = pd.to_datetime(mats[4]["origin"], unit="s", utc=True).strftime("%Y-%m-%dT%H:%M:%SZ")
         theirs = po[po.horizon == 4]["time"].astype(str)
         rows.append({"check": "origins", "group": d["group"], "target": tk, "stored_key": cand, "found": True, "horizon": 4,
-                     "stored_n_origins": int(len(theirs)), "ncar_n_windows": int(len(ours)), "origins_equal": set(ours) == set(theirs)})
+                     "stored_n_origins": int(len(theirs)), "rescored_n_windows": int(len(ours)), "origins_equal": set(ours) == set(theirs)})
         seen.add(d["group"])
     return pd.DataFrame(rows)
 
@@ -367,7 +367,7 @@ def main(argv=None) -> None:
     t.add_argument("--local-out", default=None)
     for s in (r, t):
         s.add_argument("--bucket", default=None)
-        s.add_argument("--address", default="auto")
+        s.add_argument("--address", default=None)
         s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)

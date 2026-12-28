@@ -1,10 +1,9 @@
 """
 DeepSPred / 3D-SwinSTB: spectrum prediction via a 3D Swin Transformer with a pyramid structure.
 
-Single shared architecture module for reproduction and benchmark, per
-training/REPRODUCTION_VS_BENCHMARK.md section 2. Defaults are PAPER-FAITHFUL (section 3):
+One architecture module for the reproduction and the benchmark. The defaults follow the paper:
 every value the paper states carries a `[P:...]` source tag, every value it is silent about
-carries a `[gap]` tag pointing at training/DeepSPred/repro/DEEPSPRED_REFERENCE.md section 4.
+carries a `[gap]` tag.
 
 Paper: G. Pan et al., "Spectrum Prediction With Deep 3D Pyramid Vision Transformer Learning",
 IEEE Trans. Wireless Commun. 24(1):509-525, Jan 2025 (arXiv:2408.06870v3).
@@ -24,7 +23,7 @@ Two projection heads:
       [P:eq. 22], so any other K is rejected.
   head="temporal" - our benchmark adaptation: a learned Linear(T_in, K) decouples the horizon
       from the lookback plus a GELU-MLP channel reduction. Used only by the benchmark configs,
-      which request it explicitly (REPRODUCTION_VS_BENCHMARK.md section 3).
+      which request it explicitly.
 """
 
 import math

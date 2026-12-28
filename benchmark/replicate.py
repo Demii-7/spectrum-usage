@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
 import numpy as np
 import yaml
@@ -16,7 +14,7 @@ from benchmark.tuning_config import inject_parameters
 from benchmark.optional import require_ray
 from benchmark.registry import bundle_token, get_model_spec
 from benchmark.robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
-from benchmark.storage import MinIOConfig
+from benchmark.storage import default_bucket, ray_storage
 from benchmark.trainable import TuneReporter, run_integrated_trial
 
 
@@ -47,25 +45,12 @@ def _source_validation_metrics(source_metrics: dict[str, Any]) -> dict[str, Any]
     return output
 
 
-def _s3_filesystem(endpoint: str | None):
-    import pyarrow.fs as pafs
-
-    parsed = urlparse(endpoint or os.environ.get("AWS_ENDPOINT_URL", ""))
-    host = parsed.netloc or parsed.path
-    return pafs.S3FileSystem(
-        access_key=os.environ["AWS_ACCESS_KEY_ID"],
-        secret_key=os.environ["AWS_SECRET_ACCESS_KEY"],
-        endpoint_override=host or None,
-        scheme=parsed.scheme or "http",
-        region=os.environ.get("AWS_DEFAULT_REGION", "us-east-1"),
-    )
-
-
-def resolve_winner(search_path: str, model_name: str, filesystem) -> tuple[dict[str, Any], Any, dict[str, Any]]:
+def resolve_winner(search_path: str, model_name: str) -> tuple[dict[str, Any], Any, dict[str, Any]]:
     require_ray()
     from ray import tune
 
-    analysis = tune.ExperimentAnalysis(search_path, storage_filesystem=filesystem)
+    path, filesystem = ray_storage(search_path)
+    analysis = tune.ExperimentAnalysis(path, storage_filesystem=filesystem)
     results = tune.ResultGrid(analysis)
     spec = get_model_spec(model_name, require_hpo=True)
     eligible = [
@@ -153,12 +138,10 @@ def launch(args: argparse.Namespace) -> None:
     require_ray()
     from ray import tune
 
-    os.environ.update(MinIOConfig(args.bucket, args.prefix, args.endpoint).environment())
-    filesystem = _s3_filesystem(args.endpoint)
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     if args.epochs is not None:
         config[args.model]["train"]["epochs"] = args.epochs
-    parameters, source_checkpoint, source_metrics = resolve_winner(args.search_path, args.model, filesystem)
+    parameters, source_checkpoint, source_metrics = resolve_winner(args.search_path, args.model)
     trainable = _campaign_trainable(config, args.model, parameters, source_checkpoint, source_metrics)
     campaign = {
         "model": args.model,
@@ -181,11 +164,12 @@ def launch(args: argparse.Namespace) -> None:
             resourced,
             param_space={"seed": tune.grid_search(list(args.seeds))},
             tune_config=tune.TuneConfig(max_concurrent_trials=args.max_concurrent),
-            run_config=run_config(experiment_name, args.storage_path, max_failures=args.max_failures),
+            run_config=run_config(experiment_name, args.storage_path, args.storage_filesystem, max_failures=args.max_failures),
         )
 
     tuner = build_or_restore(
-        f"{args.storage_path.rstrip('/')}/{experiment_name}", resourced, make_tuner, resume=args.resume
+        f"{args.storage_path.rstrip('/')}/{experiment_name}", resourced, make_tuner, resume=args.resume,
+        storage_filesystem=args.storage_filesystem,
     )
     results = tuner.fit()
     failed = [result.path for result in results if result.error is not None]
@@ -198,13 +182,11 @@ def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--model", required=True)
-    parser.add_argument("--search-path", required=True, help="Ray ExperimentAnalysis path without s3://")
+    parser.add_argument("--search-path", required=True, help="the finished search: <bucket>/<prefix>/<model>-search")
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--bucket", default="spectrum-usage")
+    parser.add_argument("--bucket", default=default_bucket())
     parser.add_argument("--prefix", required=True)
-    parser.add_argument("--endpoint", default="http://minio:9000")
     parser.add_argument("--max-concurrent", type=int, default=5)
-    parser.add_argument("--storage-path", default=None)
     parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
     parser.add_argument("--epochs", type=int, default=None)
     parser.add_argument("--gpu-fraction", type=float,
@@ -218,7 +200,7 @@ def parse_args(argv=None):
 
 def main(argv=None):
     args = parse_args(argv)
-    args.storage_path = args.storage_path or f"s3://{args.bucket}/{args.prefix.strip('/')}"
+    args.storage_path, args.storage_filesystem = ray_storage(args.bucket, args.prefix)
     launch(args)
 
 

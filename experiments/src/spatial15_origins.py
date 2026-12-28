@@ -169,7 +169,7 @@ def main(argv=None) -> None:
     p.add_argument("--output-prefix", default="spatial15-origin-errors-oct2026")
     p.add_argument("--readout", choices=("as_evaluated", "nearest_cell", "sharp"), default="as_evaluated",
                    help="how the forecast map is read at the receivers (default: as in the paper; any other value needs its own --output-prefix)")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if args.readout != "as_evaluated" and args.output_prefix.strip("/") == "spatial15-origin-errors-oct2026":

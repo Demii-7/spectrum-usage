@@ -233,7 +233,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--device", default=None)
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="powder-llm-results")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if not args.setup and not args.resolution:

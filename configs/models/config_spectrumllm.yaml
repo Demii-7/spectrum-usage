@@ -1,13 +1,13 @@
 # SpectrumLLM via the integrated pipeline.
-#   python -m training.common.train_integrated --config training/configs/config_spectrumllm.yaml
+#   python -m benchmark.train --config configs/models/config_spectrumllm.yaml
 #
 # Checkpoints land centrally: <run_dir>/checkpoints/<chunk_id>_spectrumllm.pt, where run_dir is
 # runs/<--name or spectrumllm_<UTC>> unless --output-dir says otherwise. The payload carries
 # model_name / model_state_dict / normalization / frequencies / training_results / pretraining,
-# written by training/common/train_integrated.py -- nothing model-specific.
+# written by benchmark/train.py -- nothing model-specific.
 #
 # This is the BENCHMARK path on our own data. The article's regime (ElectroSense, 15-min, T=192,
-# K=12..192) is a separate question and is reproduced by training/SpectrumLLM/repro/, which
+# K=12..192) is a separate question and is reproduced by experiments/src/spectrumllm/, which
 # shares only models/SpectrumLLM.py with this file.
 
 data:

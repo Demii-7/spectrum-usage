@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from pathlib import Path
 import sys
 from typing import Any
@@ -19,7 +18,7 @@ from benchmark.registry import MODEL_REGISTRY, bundle_token, get_model_spec
 from benchmark.robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
 from benchmark.scheduler import ASHAConfig
 from benchmark.spaces import materialize_space
-from benchmark.storage import MinIOConfig
+from benchmark.storage import ray_storage
 from benchmark.trainable import run_integrated_trial
 
 
@@ -190,7 +189,7 @@ def build_rerank_candidates(model_name: str,
 
 
 def _launch(config: dict[str, Any], plan: dict[str, Any], output: Path,
-            storage_path: str | None, fixed_batch_size: int | None = None,
+            storage_path: str | None, storage_filesystem=None, fixed_batch_size: int | None = None,
             *, resume: bool = False, max_failures: int = DEFAULT_MAX_FAILURES) -> None:
     require_ray()
     from ray import tune
@@ -256,11 +255,12 @@ def _launch(config: dict[str, Any], plan: dict[str, Any], output: Path,
                     search_alg=search,
                     scheduler=scheduler,
                 ),
-                run_config=run_config(experiment_name, root, max_failures=max_failures),
+                run_config=run_config(experiment_name, root, storage_filesystem, max_failures=max_failures),
             )
 
         tuner = build_or_restore(
-            f"{root.rstrip('/')}/{experiment_name}", resourced, make_tuner, resume=resume
+            f"{root.rstrip('/')}/{experiment_name}", resourced, make_tuner, resume=resume,
+            storage_filesystem=storage_filesystem,
         )
         summarize_results(tuner.fit(), label=experiment_name)
 
@@ -273,9 +273,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         help="Total seed-42 search candidates, including three anchors (default: 12)")
     parser.add_argument("--output-dir", type=Path, default=Path("runs/ray"))
     parser.add_argument("--dry-run", action="store_true")
-    parser.add_argument("--minio-bucket")
-    parser.add_argument("--minio-prefix", default="spectrum-usage/ray")
-    parser.add_argument("--minio-endpoint")
+    parser.add_argument("--bucket", help="Keep the search in this bucket of the storage (default: in --output-dir)")
+    parser.add_argument("--prefix", default="search-1min")
     parser.add_argument("--fixed-batch-size", type=int,
                         help="Restrict HPO to one training batch size")
     parser.add_argument("--grace-period", type=int,
@@ -309,12 +308,8 @@ def main(argv: list[str] | None = None) -> None:
     write_manifest(args.output_dir / "plan.json", plan)
     write_manifest(args.output_dir / "provenance.json", provenance_manifest(
         command=sys.argv, config_path=args.config, extra={"models": args.models}))
-    storage_path = None
-    if args.minio_bucket:
-        minio = MinIOConfig(args.minio_bucket, args.minio_prefix, args.minio_endpoint)
-        os.environ.update(minio.environment())
-        storage_path = minio.storage_path
-    _launch(config, plan, args.output_dir, storage_path, args.fixed_batch_size,
+    path, filesystem = ray_storage(args.bucket, args.prefix) if args.bucket else (None, None)
+    _launch(config, plan, args.output_dir, path, filesystem, args.fixed_batch_size,
             resume=args.resume, max_failures=args.max_failures)
 
 

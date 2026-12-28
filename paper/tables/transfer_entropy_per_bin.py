@@ -1,4 +1,4 @@
-"""Item 4b of the NCAR transfer batch: power-difference entropy at 15 minutes, per bin and per receiver, at AERPAW/ARA/COSMOS and the core POWDER receivers.
+"""Power-difference entropy at 15 minutes, per bin and per receiver, at AERPAW/ARA/COSMOS and the core POWDER receivers.
 
 Definition and code are those of ``paper/figures/october_entropy.py`` (``diff_entropy``: first differences of the 15-minute dB series,
 Q = 8 states by the common thresholds ``DEFAULT_DIFF_EDGES``, LZ78 entropy rate normalized by log2 Q; fewer than 50 differences give NaN),
@@ -9,7 +9,7 @@ Series: the converted 15-minute file of each target (``transfer_all.prepare_targ
 ``interval = scored_test_week`` (2026-10-27T20:00Z to 11-03T20:00Z, the reference cells' scored interval) and ``interval = training_run``
 (the October training run 20261015T1434Z, the interval of ``october_entropy.py``).
 
-    python paper/tables/ncar_entropy_per_bin.py --out-key transfer-ncar-2026-11/item4b/transfer_external_entropy_per_bin.csv
+    python paper/tables/transfer_entropy_per_bin.py --out-key transfer/entropy/transfer_external_entropy_per_bin.csv
 """
 from __future__ import annotations
 
@@ -20,7 +20,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from benchmark.paths import REPO_ROOT
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from benchmark.paths import REPO_ROOT  # noqa: E402
 
 
 def target_rows(root: str, t: dict, interval: str, start, end, frame: pd.DataFrame) -> list[dict]:

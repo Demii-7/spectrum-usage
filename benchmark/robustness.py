@@ -7,7 +7,7 @@ from typing import Any, Callable
 DEFAULT_MAX_FAILURES = 2
 
 
-def run_config(name: str, storage_path: str, *, max_failures: int = DEFAULT_MAX_FAILURES,
+def run_config(name: str, storage_path: str, storage_filesystem=None, *, max_failures: int = DEFAULT_MAX_FAILURES,
                sync_artifacts: bool = True):
     """Build a Tune RunConfig that retries failed trials and uploads trial artifacts.
 
@@ -18,7 +18,7 @@ def run_config(name: str, storage_path: str, *, max_failures: int = DEFAULT_MAX_
     from ray import tune
     from ray.tune import RunConfig
 
-    kwargs: dict[str, Any] = {"name": name, "storage_path": storage_path}
+    kwargs: dict[str, Any] = {"name": name, "storage_path": storage_path, "storage_filesystem": storage_filesystem}
     failure = getattr(tune, "FailureConfig", None)
     if failure is not None and max_failures:
         kwargs["failure_config"] = failure(max_failures=max_failures)
@@ -31,8 +31,8 @@ def run_config(name: str, storage_path: str, *, max_failures: int = DEFAULT_MAX_
         return RunConfig(**kwargs)
     except TypeError as error:
         print(f"[WARN] RunConfig rejected optional settings ({error}); "
-              "falling back to name and storage_path only")
-        return RunConfig(name=name, storage_path=storage_path)
+              "falling back to the name and storage only")
+        return RunConfig(name=name, storage_path=storage_path, storage_filesystem=storage_filesystem)
 
 
 def build_or_restore(
@@ -41,17 +41,19 @@ def build_or_restore(
     make_tuner: Callable[[], Any],
     *,
     resume: bool,
+    storage_filesystem=None,
 ):
     """Restore an interrupted experiment (rerunning errored trials), else build a new tuner."""
     from ray import tune
 
-    if resume and tune.Tuner.can_restore(experiment_path):
+    if resume and tune.Tuner.can_restore(experiment_path, storage_filesystem=storage_filesystem):
         print(f"[INFO] restoring experiment {experiment_path}")
         return tune.Tuner.restore(
             experiment_path,
             trainable=trainable,
             resume_unfinished=True,
             restart_errored=True,
+            storage_filesystem=storage_filesystem,
         )
     return make_tuner()
 

@@ -372,7 +372,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.add_argument("--datasets", nargs="+", default=list(DATASETS), choices=list(DATASETS))
         p.add_argument("--bucket", default=None)
         p.add_argument("--output-prefix", default="electrosense-results")
-        p.add_argument("--address", default="auto")
+        p.add_argument("--address", default=None)
         p.add_argument("--repo-root", default=REPO_ROOT)
         p.add_argument("--device", default=None)
     ours = sub.choices["ours"]

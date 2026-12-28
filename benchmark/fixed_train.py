@@ -3,7 +3,7 @@
 No search: every model reuses the configuration chosen for 600-800 (rebuilt from the
 ``*_run_costs.json`` stored with its exported checkpoint), with the data files and frequency
 chunk swapped to the target band. Standalone, like ``final_eval``: it reads configs from the
-durable Chameleon bucket and writes checkpoints, costs and metrics back to it, so it runs on
+storage and writes checkpoints, costs and metrics back to it, so it runs on
 any Ray cluster with the repo and the band's data.
 
     python -m benchmark.fixed_train --band 2400_2600 --seeds 42
@@ -310,7 +310,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--gpu-fraction", type=float, default=None, help="Override the per-run GPU fraction")
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="oct2026-band-runs")
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 

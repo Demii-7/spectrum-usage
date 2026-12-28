@@ -1,7 +1,7 @@
 """Transfer of the 15-minute 4D (map) models, from saved weights, to the paper's other evaluation sets.
 
 The 4D models (LinearAR 4D, Residual LinearAR 4D, Residual ConvLSTM, STS-PredNet, DSwinLSTM-I; base map ``core4-p2``) were scored only on the
-October test week and at guesthouse/law73 (``ncar_spatial``). This scores the same frozen weights, map built from the four core receivers, at
+October test week and at guesthouse/law73 (``transfer_spatial``). This scores the same frozen weights, map built from the four core receivers, at
 those four receivers (nearest grid cell, as in the paper's spatial section) on:
 
   week2            later interval, 2026-11-03 20:00 to 2026-11-10 20:00 (the October test run's files)
@@ -10,10 +10,10 @@ those four receivers (nearest grid cell, as in the paper's spatial section) on:
                    training band: the converted file is copied with the training band's column labels), with the weights of either band
 
 Conditions: ``frozen`` and ``centered`` (``evaluate_condition(center_windows="own")``, regime B of the transfer tables).
-Outputs: ``transfer-ncar-2026-11/item12-4d/<set>/from-<band>/<model>/seed-N/{summary.json, <condition>/<receiver>/{forecasts.npz, per_bin.csv}}``.
+Outputs: ``transfer/spatial-4d/<set>/from-<band>/<model>/seed-N/{summary.json, <condition>/<receiver>/{forecasts.npz, per_bin.csv}}``.
 
     python -m experiments.src.transfer_4d run --skip-done
-    python -m experiments.src.transfer_4d run --origin-limit 4 --prefix transfer-ncar-2026-11/item12-4d-smoke --models linearar4d --seeds 40   # smoke
+    python -m experiments.src.transfer_4d run --origin-limit 4 --prefix transfer/spatial-4d-smoke --models linearar4d --seeds 40   # smoke
     python -m experiments.src.transfer_4d table
 """
 
@@ -32,7 +32,7 @@ from typing import Any
 import numpy as np
 from benchmark.paths import REPO_ROOT
 
-PREFIX = "transfer-ncar-2026-11/item12-4d"
+PREFIX = "transfer/spatial-4d"
 MODELS = ("linearar4d", "residuallinearar4d", "residualconvlstm", "stsprednet", "dswinlstm_i")
 BANDS = ("600_800", "2400_2600")
 WEEK2 = {"start": "2026-11-03T20:00:00Z", "end": "2026-11-10T20:00:00Z"}
@@ -85,7 +85,7 @@ def refit_checkpoint(checkpoint: Path, exp: dict[str, Any], root: str, out: Path
 
 def heuristics(root: str, files: dict[str, str], npz, ks: dict[str, dict[int, int]], band: str) -> dict[str, dict[str, dict]]:
     """Persistence, 24 h lookback mean, same time yesterday and the tuned lookback median at each receiver, on exactly the evaluator's origins.
-    Returns heuristic -> receiver -> ncar_cells matrices. Windows whose targets do not match the evaluator's are dropped (counted)."""
+    Returns heuristic -> receiver -> transfer_cells matrices. Windows whose targets do not match the evaluator's are dropped (counted)."""
     import pandas as pd
 
     from experiments.src.transfer_baselines import LOOKBACK, baseline_forecasts
@@ -172,7 +172,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import yaml
 
     from benchmark.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
-    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src import transfer_cells
     from experiments.src.transfer_spatial import aggregate, receiver_mats, weights_key
     from experiments.src.spatial15 import CORE, CPU_MODELS, experiment_yaml, grid_for, model_config_for, six_receiver_frame, variants
     from benchmark.storage import spectrum_s3_client
@@ -230,7 +230,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                     by_receiver = receiver_mats(npz, normalization)
                 for receiver, mats in by_receiver.items():
                     rkey = receiver.replace(" ", "")
-                    ncar_cells.save_cell(client, bucket, f"{base}/{regime}/{rkey}", mats, ncar_cells.band_frequencies(tband))
+                    transfer_cells.save_cell(client, bucket, f"{base}/{regime}/{rkey}", mats, transfer_cells.band_frequencies(tband))
                     metrics.setdefault(regime, {})[rkey] = aggregate(mats)
                 if model == "lookbackmean4d":          # the per-receiver heuristics on exactly these origins
                     from experiments.src.transfer_baselines import selected_k
@@ -241,7 +241,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                     for hname, by_r in heur.items():
                         for receiver, mats in by_r.items():
                             rkey = receiver.replace(" ", "")
-                            ncar_cells.save_cell(client, bucket, f"{base}/heuristic-{hname}/{rkey}", mats, ncar_cells.band_frequencies(tband))
+                            transfer_cells.save_cell(client, bucket, f"{base}/heuristic-{hname}/{rkey}", mats, transfer_cells.band_frequencies(tband))
                             metrics.setdefault(f"heuristic-{hname}", {})[rkey] = aggregate(mats)
         record["metrics"] = metrics
         if device == "cuda":
@@ -355,7 +355,7 @@ def main(argv=None) -> None:
             s.add_argument("--batch-size", type=int, default=8)
             s.add_argument("--skip-done", action="store_true")
             s.add_argument("--code-revision", default=None)
-            s.add_argument("--address", default="auto")
+            s.add_argument("--address", default=None)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     os.chdir(a.repo_root)

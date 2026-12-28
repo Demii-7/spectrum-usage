@@ -355,7 +355,7 @@ def main(argv=None) -> None:
     p.add_argument("--device", default=None, help="'cpu' for smoke tests without a GPU")
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="inference-benchmark")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

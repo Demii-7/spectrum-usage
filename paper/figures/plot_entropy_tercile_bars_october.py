@@ -29,8 +29,8 @@ STYLE = {
     "2d vanillalstm": ("#8A3B00", "LSTM 2D"), "2d residualvanillalstm": ("#E69F00", "Residual LSTM 2D"),
     "2d lstmattn": ("#B34A00", "LSTMAttn 2D"), "2d temporalconvnet": ("#009E73", "TCN"), "2d autoformer_csa": ("#CC79A7", "Autoformer-CSA"), "tsslcd (tuned)": ("#A6761D", "TSS-LCD"),
     # direct models (one model per horizon)
-    "direct revinmlp": ("#6A3D9A", "RevIN-MLP"), "direct patchtst": ("#9E7BC2", "PatchTST"), "direct nlinear": ("#4D4D4D", "NLinear"),
-    "direct dlinear": ("#8C8C8C", "DLinear"), "direct ofa": ("#7A0177", "OFA (GPT-2)"), "direct timellm": ("#C51B8A", "Time-LLM (GPT-2)"), "direct timeran_lp": ("#E7298A", "TimeRAN"),
+    "direct revinmlp": ("#6A3D9A", "RevIN-MLP"), "direct patchtst": ("#9E7BC2", "PatchTST"),
+    "direct ofa": ("#7A0177", "OFA (GPT-2)"), "direct timellm": ("#C51B8A", "Time-LLM (GPT-2)"), "direct timeran_lp": ("#E7298A", "TimeRAN"),
     "direct deepspred2d": ("#B8860B", "3D-SwinSTB"),
 }
 TIERS = ["Low", "Middle", "High"]

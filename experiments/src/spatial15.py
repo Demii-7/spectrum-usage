@@ -20,7 +20,7 @@ Variants (``--experiments``):
     solo one core receiver alone (``solo-<receiver>``: nodes=[receiver], the grid frame unchanged, so the IDW map is constant in space); scored at that
          receiver only (geometry_correct); the matched 'own receiver only' control of the four-receiver model
 
-Outputs (durable bucket): ``<prefix>/<band>/<variant>/<model>/seed-<n>/{result.json, eval/<condition>-<receiver>/...}`` plus
+Outputs (storage): ``<prefix>/<band>/<variant>/<model>/seed-<n>/{result.json, eval/<condition>-<receiver>/...}`` plus
 weights and the training config, saved with ``save_run``.
 
     python -m experiments.src.spatial15 --experiments s2 s3 --models lookbackmean4d linearar4d residuallinearar4d residualconvlstm convlstm
@@ -73,13 +73,37 @@ def six_receiver_frame(repo_root: str) -> dict[str, float]:
     return {"origin_lon": lon0, "origin_lat": lat0, "width_meters": float(np.ptp(x)), "height_meters": float(np.ptp(y))}
 
 
+def unique_permutation_seeds(
+    count: int,
+    receiver_count: int = 6,
+    offset: int = 0,
+) -> list[int]:
+    from math import factorial
+
+    from benchmark.spatial_ablation_eval import _permutation
+
+    if offset < 0 or count < 0 or offset + count > factorial(receiver_count) - 1:
+        raise ValueError("permutation count exceeds the number of non-identity assignments")
+    seeds = []
+    assignments = set()
+    candidate = 10_000
+    while len(seeds) < offset + count:
+        assignment = tuple(int(value) for value in _permutation(receiver_count, candidate))
+        if assignment not in assignments:
+            assignments.add(assignment)
+            seeds.append(candidate)
+        candidate += 1
+    return seeds[offset:]
+
+
 def tuned_winner(client, bucket: str, tuning_prefix: str, band: str, model: str) -> dict[str, Any]:
     """The best completed trial of the 15-minute 4D search for ``model`` (best so far if the search is still running)."""
-    from benchmark.tune_fixed import group_prefix, pick_winner, read_records
+    from benchmark.search import best_trial, read_records
+    from benchmark.tune_fixed import group_prefix
 
     records = [r for r in read_records(client, bucket, group_prefix(tuning_prefix, "powder15_4d", band, "4d", model))
                if r.get("kind") == "trial"]
-    best = pick_winner(records)
+    best = best_trial(records)
     return {**best, "n_trials": sum(1 for r in records if r.get("ok"))}
 
 
@@ -413,7 +437,7 @@ def main(argv=None) -> None:
     p.add_argument("--smoke-epochs", type=int, default=0, help="override the epoch count for a quick end-to-end test (use another --prefix)")
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="spatial15-oct2026")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
@@ -426,7 +450,6 @@ def main(argv=None) -> None:
     jobs = [{"variant": v, "grid": grid_for(v, frame), "model": m, "seed": s}
             for v in chosen for m in args.models for s in ([42] if m == "lookbackmean4d" else args.seeds)]
     if args.permuted:
-        from experiments.src.spatial_ablation import unique_permutation_seeds
 
         base_variant = {"name": "core4-p2", "nodes": list(CORE), "grid": {}}
         perms = unique_permutation_seeds(args.permuted, receiver_count=4)

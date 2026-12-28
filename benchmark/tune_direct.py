@@ -1,7 +1,6 @@
 """Equal-budget tuning of direct multi-step models on POWDER (1-minute and 15-minute), same protocol as our other core models.
 
-Models: ``ofa``, ``timellm`` (Time-LLM, GPT-2), ``patchtst``, ``dlinear`` and ``residualnonlinear2d`` (ResidualLinearAR plus a nonlinear
-MLP correction head). Each is a *direct* model trained for one horizon at a time, channel by channel, on the pooled four core
+Each model is *direct*: trained for one horizon at a time, channel by channel, on the pooled four core
 receivers, using the repo's training and evaluation pipeline (so the metrics, split and windows are exactly those of our other models).
 
 Protocol: 16 candidates per (resolution, band, model) -- the model's default settings plus 15 seeded random draws -- each trained with
@@ -10,10 +9,10 @@ with the lowest mean validation objective wins (written to ``winners.json`` befo
 every horizon with seeds 40-44 and scored on the final test range 2026-10-27T20:00Z to 2026-11-03T20:00Z (MAE, MSE, RMSE and both MAPEs,
 per horizon). Weights and the exact config are uploaded with every final. Test data is never used for selection.
 
-Disclosed deviations (set by the user): training windows are thinned by ``--train-stride`` (default: Time-LLM 2 at 15 minutes; every model
+Deviations: training windows are thinned by ``--train-stride`` (default: Time-LLM 2 at 15 minutes; every model
 15 at 1 minute, where consecutive windows overlap in 59 of 60 minutes), and 1-minute test windows are thinned by ``--test-stride-1min``.
 
-    python -m benchmark.tune_direct --resolution 15min --models ofa dlinear patchtst residualnonlinear2d timellm
+    python -m benchmark.tune_direct --resolution 15min --models ofa patchtst timellm
 """
 
 from __future__ import annotations
@@ -33,6 +32,7 @@ from typing import Any
 
 import yaml
 from benchmark.paths import REPO_ROOT, WORK_DIR
+from benchmark.search import best_by_mean, finished_record
 
 SEARCH_SEED, BUDGET = 42, 16
 FINAL_SEEDS = (40, 41, 42, 43, 44)
@@ -40,10 +40,10 @@ TUNE_HORIZONS = {"15min": (4, 48), "1min": (1, 60), "electrosense": (12, 192)}
 FINAL_HORIZONS = {"15min": (4, 12, 24, 48), "1min": (1, 15, 60), "electrosense": (12, 24, 48, 96, 192)}
 ES_DATASETS = ("spec4", "spec25", "spec151")
 BANDS = ("600_800", "2400_2600")
-PIPELINE_NAME = {"ofa": "ofa", "timellm": "spectrumllm", "patchtst": "patchtst", "dlinear": "dlinear",
+PIPELINE_NAME = {"ofa": "ofa", "timellm": "spectrumllm", "patchtst": "patchtst", 
                  "ofa_rand": "ofa", "ofa_scratch": "ofa",
                  # simple baselines and PatchTST ablations (cheap tests of what makes OFA and PatchTST work)
-                 "residuallinearar2d": "residuallinearar2d", "linearar2d": "linearar2d", "nlinear": "nlinear", "revinmlp": "revinmlp",
+                 "residuallinearar2d": "residuallinearar2d", "linearar2d": "linearar2d", "revinmlp": "revinmlp",
                  "revinmlp_mix": "revinmlp", "revinmlp_nbr": "revinmlp", 
                  "patchtst_noinorm": "patchtst", "patchtst_joint": "patchtst", "patchtst_nopatch": "patchtst",
                  # TimeRAN (MOMENT continued-pretrained on RAN telemetry) and its controls; all MOMENT-1-small, 512-step padded context
@@ -89,15 +89,15 @@ def family(model: str) -> str:
     if model in ("revinmlp_mix", "revinmlp_nbr"):
         return "revinmlp"
     return "patchtst" if model in PATCHTST_FAMILY else model
-# (CPUs, GPU share). Time-LLM peaks near 45-50 GB at the pipeline batch size, so it needs a share of 0.6 of a 93 GB H100; each task is also
+# (CPUs, GPU share). Time-LLM peaks near 45-50 GB at the pipeline batch size, so it needs a share of 0.6 of a 93 GB GPU; each task is also
 # capped to its share (torch memory fraction) so a task that outgrows it fails alone instead of starving its neighbours.
-RESOURCES = {"ofa": (4, 0.25), "ofa_rand": (4, 0.25), "ofa_scratch": (4, 0.25), "timellm": (4, 0.6), "patchtst": (4, 0.25), "dlinear": (2, 0.125),
-             "residuallinearar2d": (2, 0.125), "linearar2d": (2, 0.125), "nlinear": (2, 0.125),
+RESOURCES = {"ofa": (4, 0.25), "ofa_rand": (4, 0.25), "ofa_scratch": (4, 0.25), "timellm": (4, 0.6), "patchtst": (4, 0.25), 
+             "residuallinearar2d": (2, 0.125), "linearar2d": (2, 0.125), 
              "revinmlp": (2, 0.125), "revinmlp_mix": (2, 0.125), "revinmlp_nbr": (2, 0.125), "patchtst_noinorm": (4, 0.25), "patchtst_joint": (4, 0.25), "patchtst_nopatch": (4, 0.25),
              **{m: (4, 1.0) for m in ("timeran_lp", "timeran_ff", "moment_lp", "moment_ff", "moment_rand")},  # one 24 GB RTX 6000 each
              "deepspred2d": (4, 0.25)}                                        # small frames: a quarter GPU (capped to that share by torch)
-EPOCHS = {"ofa": 10, "ofa_rand": 10, "ofa_scratch": 10, "timellm": 10, "patchtst": 20, "dlinear": 20, 
-          "residuallinearar2d": 10, "linearar2d": 10, "nlinear": 20, "revinmlp": 20, "revinmlp_mix": 20, "revinmlp_nbr": 20, "patchtst_noinorm": 20, "patchtst_joint": 20,
+EPOCHS = {"ofa": 10, "ofa_rand": 10, "ofa_scratch": 10, "timellm": 10, "patchtst": 20, 
+          "residuallinearar2d": 10, "linearar2d": 10, "revinmlp": 20, "revinmlp_mix": 20, "revinmlp_nbr": 20, "patchtst_noinorm": 20, "patchtst_joint": 20,
           "patchtst_nopatch": 20, "deepspred2d": 20, **{m: 10 for m in ("timeran_lp", "timeran_ff", "moment_lp", "moment_ff", "moment_rand")}}
 PATIENCE = 5
 MODEL_KEYS = {"patch_length", "patch_stride", "d_model", "d_ff", "llm_layers", "n_heads", "e_layers", "dropout", "moving_avg",
@@ -114,10 +114,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "timellm": {"learning_rate": 1e-4, "llm_layers": 6, "patch_length": 16, "patch_stride": 8, "d_model": 32, "d_ff": 32},
     "patchtst": {"learning_rate": 5e-4, "d_model": 128, "n_heads": 4, "e_layers": 2, "d_ff": 256, "dropout": 0.1,
                  "patch_length": 16, "patch_stride": 8, "batch_size": 16},
-    "dlinear": {"learning_rate": 1e-3, "moving_avg": 25, "batch_size": 32, "weight_decay": 0.0},
     "residuallinearar2d": {"learning_rate": 1e-3, "ridge_alpha": 0.01, "batch_size": 64},
     "linearar2d": {"learning_rate": 1e-3, "ridge_alpha": 0.01, "batch_size": 64},
-    "nlinear": {"learning_rate": 1e-3, "batch_size": 32, "weight_decay": 0.0},
     "revinmlp": {"learning_rate": 5e-4, "mlp_hidden": 128, "mlp_layers": 2, "mlp_dropout": 0.1, "batch_size": 32},
     
     
@@ -153,17 +151,11 @@ def draw(model: str, rng: random.Random) -> dict[str, Any]:
         return {"learning_rate": _loguniform(rng, 1e-4, 2e-3), "d_model": rng.choice([64, 128, 256]), "n_heads": rng.choice([4, 8]),
                 "e_layers": rng.choice([1, 2, 3]), "d_ff": rng.choice([128, 256, 512]), "dropout": rng.choice([0.0, 0.1, 0.2]),
                 "patch_length": patch, "patch_stride": rng.choice([patch // 2, patch]), "batch_size": rng.choice([8, 16, 32])}
-    if model == "dlinear":
-        return {"learning_rate": _loguniform(rng, 1e-4, 1e-2), "moving_avg": rng.choice([13, 25, 49]),
-                "batch_size": rng.choice([16, 32, 64]), "weight_decay": rng.choice([0.0, 1e-5, 1e-4])}
     if model in LINEAR_FAMILY:                                       # the registry's space for the linear models (benchmark/registry.py)
         return {"learning_rate": _loguniform(rng, 1e-5, 1e-2), "ridge_alpha": rng.choice([1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0]),
                 "batch_size": rng.choice([32, 64, 128])}
-    if model == "nlinear":
-        return {"learning_rate": _loguniform(rng, 1e-4, 1e-2), "batch_size": rng.choice([16, 32, 64]),
-                "weight_decay": rng.choice([0.0, 1e-5, 1e-4])}
     if model in TIMERAN_FAMILY:
-        # batch 16 already uses 20.6 GB of a 24 GB RTX 6000 under full fine-tuning (smoke test 2026-11-09), so 32 is not offered
+        # batch 16 already uses 20.6 GB of a 24 GB RTX 6000 under full fine-tuning, so 32 is not offered
         return {"learning_rate": _loguniform(rng, 1e-5, 1e-3), "batch_size": rng.choice([8, 16]),
                 "head_dropout": rng.choice([0.0, 0.1, 0.2]), "weight_decay": rng.choice([0.0, 1e-5, 1e-4])}
     if model == "deepspred2d":
@@ -292,16 +284,6 @@ def build_config(model: str, resolution: str, band: str, horizon: int, seed: int
     config = apply_params(config, name, params)
     config[name]["model"].update(CONTROLS.get(model, {}))              # ablation flags last, so they win over a candidate's value
     return config, name
-
-
-def pick_winner(scores: dict[int, dict[int, float]], horizons) -> tuple[int, float] | None:
-    """scores[candidate][horizon] -> (candidate, mean validation objective) of the best candidate scored at every tuning horizon."""
-    complete = {c: sum(v[h] for h in horizons) / len(horizons)
-                for c, v in scores.items() if all(h in v and math.isfinite(v[h]) for h in horizons)}
-    if not complete:
-        return None
-    best = min(complete, key=lambda c: (complete[c], c))
-    return best, complete[best]
 
 
 def group(prefix: str, resolution: str, band: str, model: str) -> str:
@@ -457,28 +439,6 @@ def setup_timeran_node(bucket: str) -> dict[str, Any]:
     return row
 
 
-def _done(client, bucket: str, key: str) -> dict[str, Any] | None:
-    try:
-        record = json.loads(client.get_object(Bucket=bucket, Key=key)["Body"].read())
-        return record if record.get("ok") else None
-    except Exception:
-        return None
-
-
-def _run_all(ray, specs: list[dict[str, Any]], label: str) -> list[dict[str, Any]]:
-    pending, results = [], []
-    for s in specs:
-        cpus, gpus = RESOURCES[s["model"]]
-        pending.append(ray.remote(num_cpus=cpus, num_gpus=gpus, max_retries=1)(job).remote(s))
-    while pending:
-        done, pending = ray.wait(pending, num_returns=1)
-        r = ray.get(done[0])
-        results.append(r)
-        print(f"[tune-direct] {label} {r['resolution']} {r['band']} {r['model']} c{r.get('index')} h{r['horizon']} seed{r['seed']} "
-              f"ok={r['ok']} obj={r.get('objective')} {r.get('error', '')} ({r['wall_seconds']}s) [{len(pending)} left]", flush=True)
-    return results
-
-
 def main(argv=None) -> None:
     import ray
 
@@ -501,10 +461,10 @@ def main(argv=None) -> None:
     p.add_argument("--train-start", help="ISO timestamp: start the training range here instead of at the start of the training run "
                    "(training-length study; validation and test ranges unchanged); requires --winners-prefix or --fixed-params")
     p.add_argument("--max-parallel", type=int, default=0, help="most tasks in flight at once (0 = no limit); keeps the queue short for other jobs")
-    p.add_argument("--max-retries", type=int, default=3, help="Ray retries for a task whose node died (a lease ending mid-run)")
+    p.add_argument("--max-retries", type=int, default=3, help="Ray retries for a task whose node died")
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="direct-tuning")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if args.setup_timeran:
@@ -551,8 +511,8 @@ def main(argv=None) -> None:
     def stride(model: str) -> int:
         return overrides.get(model, default_train_stride(model, args.resolution))
 
-    # Pipelined: every (model, band) group goes trials -> winner -> finals on its own, so a deadline that arrives mid-run still leaves
-    # complete results for the groups that finished (an earlier version waited for ALL trials before starting any final).
+    # Pipelined: every (model, band) group goes trials -> winner -> finals on its own, so a run that is
+    # stopped early still has complete results for the groups that finished.
     scores: dict[tuple[str, str], dict[int, dict[int, float]]] = {}
     pending: dict[Any, tuple[str, tuple[str, str]]] = {}
     trials_left: collections.Counter = collections.Counter()
@@ -590,7 +550,7 @@ def main(argv=None) -> None:
             index = source["index"]
             record = {**source, "note": f"no search: winner copied from {source_key}", "train_start": args.train_start}
         else:
-            picked = pick_winner(table, tune_horizons)
+            picked = best_by_mean(table, tune_horizons)
             if picked is None:
                 print(f"[tune-direct] no complete candidate for {model} {band}", flush=True)
                 return
@@ -604,7 +564,7 @@ def main(argv=None) -> None:
         launched = 0
         for horizon in final_horizons:
             for seed in args.seeds:
-                if not _done(client, bucket, final_key(base, horizon, seed)):
+                if not finished_record(client, bucket, final_key(base, horizon, seed)):
                     enqueue("final", (model, band), {**base_spec, "kind": "final", "model": model, "band": band, "index": index,
                                                      "horizon": horizon, "seed": seed, "params": record["params"],
                                                      "train_stride": stride(model)})
@@ -618,7 +578,7 @@ def main(argv=None) -> None:
             base = group(args.output_prefix, args.resolution, band, model)
             for index, params in enumerate([] if (args.fixed_params or args.winners_prefix) else candidate_list(model, args.budget)):
                 for horizon in tune_horizons:
-                    record = _done(client, bucket, trial_key(base, index, horizon))
+                    record = finished_record(client, bucket, trial_key(base, index, horizon))
                     if record:
                         scores.setdefault((model, band), {}).setdefault(index, {})[horizon] = float(record["objective"])
                     else:

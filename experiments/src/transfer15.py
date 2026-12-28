@@ -25,9 +25,9 @@ treatment is recorded. The residual-head models scale their correction by the wi
 as ``partial``; they are centered like the others.
 
 Baselines on the same origins: persistence and the 96-step lookback mean (parameter-free). Source-validation-selected mean / median /
-EWMA settings are NOT part of this stage (they need frozen validation selections from the core receivers; see CAMPAIGN).
+EWMA settings are NOT part of this stage (they need frozen validation selections from the core receivers).
 
-Outputs (durable bucket), ``<prefix>/<band>/<receiver>/<rep>/<model>/seed-<n>/`` (baselines: ``.../baseline/<name>/``):
+Outputs (storage), ``<prefix>/<band>/<receiver>/<rep>/<model>/seed-<n>/`` (baselines: ``.../baseline/<name>/``):
     summary.json    aggregate metrics per horizon (MAE, MSE, RMSE, MAPE linear, MAPE dBm, signed bias) and full provenance
     per_bin.csv     per (horizon, frequency bin): count, MAE, MSE, bias
     per_origin.csv  per (horizon, forecast-origin time): MAE, MSE, bias over bins (paired blocked intervals and per-day skill)
@@ -453,7 +453,7 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default=None, help="default transfer15-oct2026 (stage A) or transfer15-oct2026-B (stage B)")
     p.add_argument("--code-revision", default=None)
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     args.prefix = args.prefix or ("transfer15-oct2026" if args.stage == "A" else "transfer15-oct2026-B")

@@ -6,7 +6,7 @@ with seed 42 and scored by validation MAE (best epoch, no early stopping). The l
 retrained with seeds 40-44 and scored on the test partition. Test data is never used for selection. Unlike the
 October campaign this search does not use ASHA early stopping (trials are short on these datasets).
 
-Per-trial and per-seed records go to the durable bucket as they finish, so a restart skips completed work:
+Per-trial and per-seed records go to storage as they finish, so a restart skips completed work:
 
     python -m benchmark.tune_fixed --source electrosense --datasets spec25 --models vanillalstm:2d linearar1d:1d
     python -m benchmark.tune_fixed --source powder15 --datasets 600_800
@@ -28,6 +28,7 @@ from typing import Any
 import pandas as pd
 import yaml
 from benchmark.paths import REPO_ROOT
+from benchmark.search import best_trial, read_records, run_calls
 
 CAPACITIES = ("tiny", "small", "reference")
 SEARCH_SEED = 42
@@ -93,14 +94,6 @@ def candidate_list(spec, budget: int, rng: random.Random) -> list[dict[str, Any]
             seen.add(key)
             candidates.append(sample)
     return candidates
-
-
-def pick_winner(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Lowest validation objective among completed trials (ties broken by candidate id)."""
-    done = [r for r in records if r.get("ok") and r.get("objective") is not None and r["objective"] == r["objective"]]
-    if not done:
-        raise ValueError("no completed trials to choose a winner from")
-    return min(done, key=lambda r: (r["objective"], r["candidate_id"]))
 
 
 def group_prefix(root: str, source: str, dataset: str, rep: str, model: str) -> str:
@@ -297,15 +290,6 @@ def final_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------------------------------------ driver
-def read_records(client, bucket: str, prefix: str) -> list[dict[str, Any]]:
-    records = []
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/"):
-        for obj in page.get("Contents", []):
-            if obj["Key"].endswith(".json"):
-                records.append(json.loads(client.get_object(Bucket=bucket, Key=obj["Key"])["Body"].read()))
-    return records
-
-
 def parse_models(tokens: list[str]) -> list[tuple[str, str]]:
     out = []
     for token in tokens:
@@ -348,21 +332,13 @@ def launch(args: argparse.Namespace) -> None:
             opts["memory"] = int(args.memory_gb * 2 ** 30)           # reserved host memory, so Ray never oversubscribes a node
         return opts
 
+    def report(row: dict[str, Any], left: int) -> None:
+        print(f"[tune] {row.get('kind')} {row.get('dataset')} {row.get('rep')}/{row.get('model')} ok={row.get('ok')} "
+              f"obj={row.get('objective')} ({row.get('wall_seconds')}s) [{left} left]", flush=True)
+
     def run_bounded(calls: list) -> list:
-        """Run (remote function, options, job) calls with at most --max-parallel in flight (0 = all at once, as before)."""
-        if args.max_parallel <= 0:
-            return ray.get([ray.remote(**opts)(fn).remote(job, worker_args) for fn, opts, job in calls])
-        queue, pending, results = list(calls), [], []
-        while queue or pending:
-            while queue and len(pending) < args.max_parallel:
-                fn, opts, job = queue.pop(0)
-                pending.append(ray.remote(**opts)(fn).remote(job, worker_args))
-            done_refs, pending = ray.wait(pending, num_returns=1)
-            results.append(ray.get(done_refs[0]))
-            row = results[-1]
-            print(f"[tune] {row.get('kind')} {row.get('dataset')} {row.get('rep')}/{row.get('model')} ok={row.get('ok')} "
-                  f"obj={row.get('objective')} ({row.get('wall_seconds')}s) [{len(queue) + len(pending)} left]", flush=True)
-        return results
+        """Run (remote function, options, job) calls with at most --max-parallel in flight (0 = all at once)."""
+        return run_calls(ray, [(fn, opts, (job, worker_args)) for fn, opts, job in calls], args.max_parallel, report)
 
     fixed = json.loads(Path(args.fixed_config).read_text()) if getattr(args, "fixed_config", None) else None
     if fixed:
@@ -378,7 +354,7 @@ def launch(args: argparse.Namespace) -> None:
             candidates = candidate_list(spec, args.budget, random.Random(f"{args.source}|{dataset}|{rep}|{model}"))
             from benchmark.candidate import candidate_id
 
-            done = {r.get("candidate_id") for r in read_records(client, bucket, trials_prefix)
+            done = {r.get("candidate_id") for r in read_records(client, bucket, trials_prefix + "/")
                     if r.get("kind") == "trial" and r.get("ok")}
             groups.append({"dataset": dataset, "model": model, "rep": rep, "prefix": prefix, "trials_prefix": trials_prefix, "n": len(candidates)})
             for index, params in enumerate(candidates):
@@ -397,9 +373,9 @@ def launch(args: argparse.Namespace) -> None:
     final_calls = []
     winners = []
     for group in groups:
-        trials = [r for r in read_records(client, bucket, group["trials_prefix"]) if r.get("kind") == "trial"]
+        trials = [r for r in read_records(client, bucket, group["trials_prefix"] + "/") if r.get("kind") == "trial"]
         try:
-            winner = pick_winner(trials)
+            winner = best_trial(trials)
         except ValueError:
             print(f"[tune] no completed trials for {group['dataset']}/{group['model']}", flush=True)
             continue
@@ -407,7 +383,7 @@ def launch(args: argparse.Namespace) -> None:
                         "objective": winner["objective"], "trials_ok": sum(1 for t in trials if t.get("ok")),
                         "budget": group["n"], "parameters": json.dumps(winner["parameters"], default=str)})
         # only finals trained from the CURRENT winner count; a rerun that finds a better candidate redoes them
-        finished = {r["seed"] for r in read_records(client, bucket, group["prefix"] + "/final")
+        finished = {r["seed"] for r in read_records(client, bucket, group["prefix"] + "/final/")
                     if r.get("ok") and r.get("candidate_id") == winner["candidate_id"]}
         for seed in (args.final_seeds or FINAL_SEEDS):
             if seed in finished:
@@ -437,7 +413,7 @@ def fixed_final_calls(args, fixed: dict[str, Any], client, bucket: str, options)
     for dataset in args.datasets:
         for model, rep in parse_models(args.models):
             prefix = group_prefix(args.output_prefix, args.source, dataset, rep, model)
-            done = {r["seed"] for r in read_records(client, bucket, prefix + "/final")
+            done = {r["seed"] for r in read_records(client, bucket, prefix + "/final/")
                     if r.get("ok") and r.get("candidate_id") == label}
             for seed in args.fixed_seeds:
                 if seed in done:
@@ -482,7 +458,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--memory-gb", type=float, default=0.0, help="host memory to reserve per task (0 = none)")
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="tuning")
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     args = parser.parse_args(argv)
     args.datasets = args.datasets or list(SOURCE_DATASETS[args.source])

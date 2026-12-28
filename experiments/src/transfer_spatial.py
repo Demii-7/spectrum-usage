@@ -1,7 +1,7 @@
-"""NCAR transfer batch, item 7 and step 0c (4D rows): spatial (4D) models at the physical receivers from saved weights, with per-window arrays.
+"""Spatial (4D) models at the physical receivers from saved weights, with per-window arrays.
 
-Item 7 (``run``): the neural 4D models Residual ConvLSTM and DSwinLSTM-I, trained on core-four maps (variant ``core4-p2``, the tuning finals of
-``tuning/powder15_4d/<band>/4d/<model>/weights/seed-N/``; the H100 finals-only copies under ``tuning-h100/`` are used only when the UC final is absent),
+``run``: the neural 4D models Residual ConvLSTM and DSwinLSTM-I, trained on core-four maps (variant ``core4-p2``, the tuning finals of
+``tuning/powder15_4d/<band>/4d/<model>/weights/seed-N/``;),
 scored with ``benchmark.spatial_ablation_eval.evaluate_condition`` exactly as ``experiments.src.spatial15`` does:
   insample  ``geometry_correct``: the four core receivers, every one in the input map;
   absent    ``six_to_guesthouse-<r>``: guest house or law 73 left out of the input map (the held-out receiver);
@@ -9,17 +9,17 @@ scored with ``benchmark.spatial_ablation_eval.evaluate_condition`` exactly as ``
 No leave-one-out (``loo-*``) checkpoints exist for the neural models (training one takes up to a day), so the held-out receivers are guest house
 and law 73, the receivers the base model never saw. Weights that are not in S3 yet are polled for (``--poll-until``).
 
-Step 0c (``consistency``): one stored ``spatial15-tuned-oct2026`` cell each of Residual LinearAR 4D and STS-PredNet (``loo-guesthouse``, seed 40,
-600-800) rescored on NCAR, compared per (condition, receiver, horizon) on the evaluator's region metrics (count-weighted over all bins):
-MAE, RMSE, MSE (= RMSE^2 pooled); the stored cells keep no forecasts, so MAPE has no stored value (NCAR value reported, diff empty).
+``consistency``: one stored ``spatial15-tuned-oct2026`` cell each of Residual LinearAR 4D and STS-PredNet (``loo-guesthouse``, seed 40,
+600-800) rescored and compared per (condition, receiver, horizon) on the evaluator's region metrics (count-weighted over all bins):
+MAE, RMSE, MSE (= RMSE^2 pooled); the stored cells keep no forecasts, so MAPE has no stored value (new value reported, diff empty).
 
-Outputs (source bucket), per cell ``transfer-ncar-2026-11/item7/<band>/<variant>/<model>/seed-N/``:
+Outputs (source bucket), per cell ``transfer/spatial/<band>/<variant>/<model>/seed-N/``:
   ``summary.json``                         provenance (weights key, sha256), peak GPU memory, and four metrics per (condition, receiver, horizon)
   ``<condition>/<receiver>/forecasts.npz``  ``experiments.src.transfer_cells`` layout (origin = last observed step; dBm; columns = bins)
   ``<condition>/<receiver>/per_bin.csv``    four metrics per (horizon, bin), with the bin frequency
   ``<condition>/eval/{result.json, metadata.json, region_metrics.csv}``  the evaluator's own files
 
-    python -m experiments.src.transfer_spatial consistency --out-key transfer-ncar-2026-11/step0/consistency_4d.csv
+    python -m experiments.src.transfer_spatial consistency --out-key transfer/checks/consistency_4d.csv
     python -m experiments.src.transfer_spatial table --out paper/results/spatial15_s3_neural.csv      # anywhere with S3 access
     python -m experiments.src.transfer_spatial run --models residualconvlstm dswinlstm_i --seeds 40 41 42 43 44 --skip-done --poll-until 2026-11-14T00:00:00Z
 """
@@ -38,9 +38,9 @@ from typing import Any
 import numpy as np
 from benchmark.paths import REPO_ROOT
 
-PREFIX = "transfer-ncar-2026-11/item7"
+PREFIX = "transfer/spatial"
 STORED_PREFIX = "spatial15-tuned-oct2026"
-WEIGHT_PREFIXES = ("tuning", "tuning-h100")
+WEIGHT_PREFIXES = ("tuning",)
 COND_NAME = {"geometry_correct": "insample", "six_to_guesthouse": "absent", "seven_to_guesthouse": "added"}
 CONSISTENCY_CELLS = (("600_800", "loo-guesthouse", "residuallinearar4d", 40), ("600_800", "loo-guesthouse", "stsprednet", 40))
 
@@ -76,7 +76,7 @@ def labels_for(variant: dict[str, Any]) -> list[tuple[str, str | None, str]]:
 
 
 def receiver_mats(npz, normalization) -> dict[str, dict[int, dict[str, np.ndarray]]]:
-    """Per receiver, ``ncar_cells`` matrices (origin epoch seconds, pred/target dBm (N, F)) from the evaluator's ``receiver_forecasts.npz``."""
+    """Per receiver, ``transfer_cells`` matrices (origin epoch seconds, pred/target dBm (N, F)) from the evaluator's ``receiver_forecasts.npz``."""
     import pandas as pd
 
     from experiments.src.spatial15 import HORIZONS
@@ -119,7 +119,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import yaml
 
     from benchmark.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
-    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src import transfer_cells
     from benchmark.powder15 import ensure_powder15
     from experiments.src.spatial15 import (CPU_MODELS, SIX, experiment_yaml, grid_for, model_config_for, six_receiver_frame, variants)
     from benchmark.storage import spectrum_s3_client
@@ -127,8 +127,8 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     client, bucket = spectrum_s3_client(), args["bucket"]
     band, variant_name, model, seed = spec["band"], spec["variant"], spec["model"], int(spec["seed"])
     base = f"{args['prefix'].strip('/')}/{band}/{variant_name}/{model}/seed-{seed}"
-    record: dict[str, Any] = {"kind": "ncar_spatial", "band": band, "variant": variant_name, "model": model, "seed": seed,
-                              **ncar_cells.tags(model, "4d"), "code_revision": args.get("code_revision")}
+    record: dict[str, Any] = {"kind": "transfer_spatial", "band": band, "variant": variant_name, "model": model, "seed": seed,
+                              **transfer_cells.tags(model, "4d"), "code_revision": args.get("code_revision")}
     started = time.time()
     device = "cpu" if model in CPU_MODELS else "cuda"
     try:
@@ -140,7 +140,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             raise FileNotFoundError("no saved weights for this cell")
         if device == "cuda":
             torch.cuda.reset_peak_memory_stats()
-        with tempfile.TemporaryDirectory(prefix="ncar-spatial-") as scratch_dir:
+        with tempfile.TemporaryDirectory(prefix="transfer-spatial-") as scratch_dir:
             scratch = Path(scratch_dir)
             checkpoint = scratch / Path(key).name
             client.download_file(bucket, key, str(checkpoint))
@@ -151,7 +151,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             model_config.write_text(yaml.safe_dump(model_config_for(meta["config"], model)))
             metrics: dict[str, Any] = {}
             for condition, held, label in labels_for(variant):
-                exp_path = Path(root) / "configs" / f".ncar-spatial-{os.getpid()}-{variant_name}-{model}-{seed}.yaml"
+                exp_path = Path(root) / "configs" / f".transfer-spatial-{os.getpid()}-{variant_name}-{model}-{seed}.yaml"
                 exp_path.write_text(yaml.safe_dump(experiment_yaml(band, variant["nodes"], held, grid)))   # as spatial15.physical_scores
                 out = scratch / "cond" / label
                 try:
@@ -170,7 +170,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                     rkey = receiver.replace(" ", "")
                     if cond != "insample" and rkey != label.split("-")[-1]:
                         continue                                     # absent/added: the held-out receiver only
-                    ncar_cells.save_cell(client, bucket, f"{base}/{cond}/{rkey}", mats, ncar_cells.band_frequencies(band))
+                    transfer_cells.save_cell(client, bucket, f"{base}/{cond}/{rkey}", mats, transfer_cells.band_frequencies(band))
                     metrics.setdefault(cond, {})[rkey] = aggregate(mats)
                 metrics.setdefault("_evaluator", {})[label] = {k: summary.get(k) for k in summary if k.startswith(("mae_db", "mean_horizon", "n_origins"))}
         record["metrics"] = metrics
@@ -215,7 +215,7 @@ def run_specs(a: argparse.Namespace, specs: list[dict[str, Any]], prefix: str) -
         rows.append(r)
         shown = {c: {rc: round(float(np.mean([m["mae_db"] for m in hm.values()])), 3) for rc, hm in v.items()}
                  for c, v in (r.get("metrics") or {}).items() if not c.startswith("_")}
-        print(f"[ncar-spatial] {r['band']} {r['variant']} {r['model']} seed{r['seed']} ok={r['ok']} peak={r.get('peak_gpu_memory_gb')}GB "
+        print(f"[transfer-spatial] {r['band']} {r['variant']} {r['model']} seed{r['seed']} ok={r['ok']} peak={r.get('peak_gpu_memory_gb')}GB "
               f"{shown} {r.get('error', '')} ({r['wall_seconds']}s) [{len(queue) + len(pending)} left]", flush=True)
     return rows
 
@@ -235,7 +235,7 @@ def cmd_run(a: argparse.Namespace) -> None:
         todo = [s for s in wanted if not (a.skip_done and _done(client, a.bucket, a.prefix, s))]
         ready = [s for s in todo if weights_key(client, a.bucket, s["band"], s["variant"], s["model"], s["seed"])]
         waiting = [s for s in todo if s not in ready]
-        print(f"[ncar-spatial] {dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%MZ}: {len(wanted)} cells, {len(wanted) - len(todo)} done, "
+        print(f"[transfer-spatial] {dt.datetime.now(dt.timezone.utc):%Y-%m-%dT%H:%MZ}: {len(wanted)} cells, {len(wanted) - len(todo)} done, "
               f"{len(ready)} ready, {len(waiting)} waiting for weights: "
               f"{[(s['band'], s['model'], s['seed']) for s in waiting]}", flush=True)
         if ready:
@@ -244,7 +244,7 @@ def cmd_run(a: argparse.Namespace) -> None:
         if not waiting or deadline is None or dt.datetime.now(dt.timezone.utc) >= deadline:
             break
         time.sleep(a.poll_seconds)
-    print("[ncar-spatial] finished", flush=True)
+    print("[transfer-spatial] finished", flush=True)
 
 
 def cmd_consistency(a: argparse.Namespace) -> None:
@@ -257,7 +257,7 @@ def cmd_consistency(a: argparse.Namespace) -> None:
 
     client = spectrum_s3_client()
     ray.init(address=a.address, ignore_reinit_error=True)
-    prefix = f"{a.prefix.rsplit('/', 1)[0]}/step0/consistency-4d/{a.tag}"
+    prefix = f"{a.prefix.rsplit('/', 1)[0]}/checks/consistency-4d/{a.tag}"
     specs = [{"band": b, "variant": v, "model": m, "seed": s} for b, v, m, s in CONSISTENCY_CELLS]
     records = run_specs(a, specs, prefix)
 
@@ -269,7 +269,7 @@ def cmd_consistency(a: argparse.Namespace) -> None:
     rows = []
     for (band, variant, model, seed), rec in zip(CONSISTENCY_CELLS, records):
         if not rec.get("ok"):
-            rows.append({"model": model, "cell": f"{band} {variant} seed {seed}", "metric": "run", "stored": None, "ncar": None, "diff": None,
+            rows.append({"model": model, "cell": f"{band} {variant} seed {seed}", "metric": "run", "stored": None, "rescored": None, "diff": None,
                          "error": rec.get("error")})
             continue
         from experiments.src.spatial15 import variants as all_variants
@@ -280,22 +280,22 @@ def cmd_consistency(a: argparse.Namespace) -> None:
                                                                           f"{label}/eval/region_metrics.csv")["Body"].read())))
             old = pooled(pd.read_csv(io.BytesIO(client.get_object(Bucket=a.bucket, Key=f"{STORED_PREFIX}/{band}/{variant}/{model}/seed-{seed}/"
                                                                           f"eval/{label}/region_metrics.csv")["Body"].read())))
-            both = new.merge(old, on=["receiver", "horizon"], suffixes=("_ncar", "_stored"))
+            both = new.merge(old, on=["receiver", "horizon"], suffixes=("_rescored", "_stored"))
             for _, r in both.iterrows():
                 cell = f"{band} {variant} seed {seed} {COND_NAME[condition]} {r.receiver} t+{int(r.horizon)}"
                 for m in ("mae", "mse", "rmse"):
-                    rows.append({"model": model, "cell": cell, "metric": m, "stored": r[f"{m}_stored"], "ncar": r[f"{m}_ncar"],
-                                 "diff": r[f"{m}_ncar"] - r[f"{m}_stored"]})
+                    rows.append({"model": model, "cell": cell, "metric": m, "stored": r[f"{m}_stored"], "rescored": r[f"{m}_rescored"],
+                                 "diff": r[f"{m}_rescored"] - r[f"{m}_stored"]})
                 rkey = str(r.receiver).replace(" ", "")
-                ncar_mape = rec["metrics"].get(COND_NAME[condition], {}).get(rkey, {}).get(str(int(r.horizon)), {}).get("mape_linear_pct")
-                rows.append({"model": model, "cell": cell, "metric": "mape_linear", "stored": None, "ncar": ncar_mape, "diff": None,
+                rescored_mape = rec["metrics"].get(COND_NAME[condition], {}).get(rkey, {}).get(str(int(r.horizon)), {}).get("mape_linear_pct")
+                rows.append({"model": model, "cell": cell, "metric": "mape_linear", "stored": None, "rescored": rescored_mape, "diff": None,
                              "note": "stored cell keeps no forecasts or MAPE"})
     table = pd.DataFrame(rows)
     pd.set_option("display.width", 250)
     pd.set_option("display.max_rows", 500)
     print(table.to_string(), flush=True)
     mae = table[table.metric == "mae"]["diff"].abs()
-    print(f"[ncar-spatial] consistency: max |MAE diff| {mae.max():.3g} dB over {len(mae)} cells; pass (<= 1e-3): {bool((mae <= 1e-3).all())}",
+    print(f"[transfer-spatial] consistency: max |MAE diff| {mae.max():.3g} dB over {len(mae)} cells; pass (<= 1e-3): {bool((mae <= 1e-3).all())}",
           flush=True)
     if a.out_key:
         try:
@@ -310,7 +310,7 @@ def cmd_table(a: argparse.Namespace) -> None:
     """``spatial15_s3_neural.csv``: per seed, per receiver (mean over seeds, SE across seeds) and per condition group (mean over receivers)."""
     import pandas as pd
 
-    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src import transfer_cells
     from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
@@ -349,7 +349,7 @@ def cmd_table(a: argparse.Namespace) -> None:
     grp["level"] = "group"
     table = pd.concat([grp, recv, seeds], ignore_index=True)
     for col in ("spectral_context", "spatial_context"):
-        table[col] = [ncar_cells.tags(m, "4d")[col] for m in table.model]
+        table[col] = [transfer_cells.tags(m, "4d")[col] for m in table.model]
     table["note"] = ["single seed (42); inherited 1-minute configuration" if m == "dswinlstm_i" and n == 1 else ""
                      for m, n in zip(table.model, table.n_seeds.fillna(1))]
     table.to_csv(a.out, index=False)
@@ -379,7 +379,7 @@ def main(argv=None) -> None:
         s.add_argument("--prefix", default=PREFIX)
         s.add_argument("--bucket", default=None)
         s.add_argument("--code-revision", default=None)
-        s.add_argument("--address", default="auto")
+        s.add_argument("--address", default=None)
         s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)

@@ -1,4 +1,4 @@
-"""15-minute test-week MAE (dB) of the four strong direct models side by side: revinmlp, revinmlp_mix, itransformer, patchtst.
+"""15-minute test-week MAE (dB) of the three strong direct models side by side: revinmlp, revinmlp_mix, patchtst.
 
 Reads the direct finals like ``part1_per_horizon.collect()`` (same conventions: October test week, all test windows, mean over seeds with seed sd), keeps the direct finals of
 the four models and adds the mean over horizons t+4/12/24/48. Writes ``<out>`` (long CSV with a ``mean_4_12_24_48`` pseudo-horizon 0) and ``<out>.txt``; the optional

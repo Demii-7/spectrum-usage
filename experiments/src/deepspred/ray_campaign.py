@@ -27,8 +27,7 @@ from benchmark.paths import REPO_ROOT
 
 REPO = REPO_ROOT
 DSDIR = {'fm': 'FM-Spectrum-Dataset', 'lte': 'LTE-Spectrum-Dataset'}
-# Every node-local output goes under the untracked data/ tree: tasks run as root, and root-owned directories inside tracked paths
-# make sync-cluster-code.py fail on that host. The durable copies are on the object store (<prefix>/...).
+# Local outputs; the copies that are kept go to storage (<prefix>/...).
 OUT = Path(REPO) / 'data' / 'deepspred-repro'
 EXPECTED_FILES = {'fm': 10800, 'lte': 2400}
 TRAIN_RUNS = {                                                   # the Appendix-A grayscale comparison, without JPEG
@@ -200,7 +199,7 @@ def main(argv=None) -> None:
     p.add_argument('--prefix', default='deepspred-repro/2026-11-12')
     p.add_argument('--bucket', default=os.environ.get('SPECTRUM_S3_BUCKET', 'spectrum'))
     args = p.parse_args(argv)
-    ray.init(address='auto', ignore_reinit_error=True)
+    ray.init(ignore_reinit_error=True)
     specs = [{'kind': 'train', 'name': n} for n in args.train] + [{'kind': 'score', 'sha12': s} for s in args.score]
     gb = 1024 ** 3
     refs = {}

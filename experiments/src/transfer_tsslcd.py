@@ -1,4 +1,4 @@
-"""NCAR transfer batch, item 6: the tuned 15-minute TSS-LCD finals scored, without training, on shifted targets (``transfer-ncar-2026-11/item6``).
+"""The tuned 15-minute TSS-LCD finals scored, without training, on shifted targets (``transfer/tsslcd``).
 
 TSS-LCD is one joint model over 4 receiver positions x 200 bins (800 columns, receiver-major) with a positional encoding over the receiver
 slots, so it is order-sensitive: a receiver swap is defined by an ordered assignment of receivers to positions. Reuses the networks, scaler,
@@ -6,11 +6,11 @@ sampler and constants of ``benchmark.tsslcd`` (``--eval-only`` semantics: weight
 hyperparameters from the source record, ``torch.manual_seed(seed + 1000)`` before sampling, one diffusion sample per window, batches of 256).
 
 Cases
-  6a  receiver swap, October test week: guest house and law 73 replace 2 of the 4 core positions, all 12 ordered assignments (6 position
+  new-receivers  receiver swap, October test week: guest house and law 73 replace 2 of the 4 core positions, all 12 ordered assignments (6 position
       pairs x 2 orders) plus the unswapped model; every position is scored (the remaining core receivers are the check against ``unswapped``).
-  6b  the core four on the June-July runs (06-28 and 07-03), common times of all four; the per-receiver frozen origins (interval table) and the
+  june-july  the core four on the June-July runs (06-28 and 07-03), common times of all four; the per-receiver frozen origins (interval table) and the
       common origins are both recorded (windows lost to gaps and to the common range).
-  6c  new frequency: the core four at 800-1000 and 5725-5925 MHz of the 07-03 run, checkpoints of both source bands, positional by bin.
+  new-frequency  new frequency: the core four at 800-1000 and 5725-5925 MHz of the 07-03 run, checkpoints of both source bands, positional by bin.
 Conditions
   frozen  the checkpoint's min-max scaler, fit on the source band's training partition of the core four (per position: a swapped-in receiver
           uses the scaler of the position it occupies);
@@ -25,12 +25,12 @@ data, INCLUDING the 4 first origins of a June-July / new-band target whose data 
 NB: the stock TSS-LCD 15-minute pipeline's origins are one block later (first origin 20:00, not 19:45, on the October week);
 ``--origin-convention tsslcd`` reproduces them (used for the step-0c check only).
 
-Outputs: per position ``transfer-ncar-2026-11/item6/<case>/<condition>/<target key>/2d/tsslcd/<variant>/seed-N/{forecasts.npz, per_bin.csv}``
-(``ncar_cells`` format) and one record per run ``transfer-ncar-2026-11/item6/records/<case>/<condition>/<variant>/<source band>[-to-<target
+Outputs: per position ``transfer/tsslcd/<case>/<condition>/<target key>/2d/tsslcd/<variant>/seed-N/{forecasts.npz, per_bin.csv}``
+(``transfer_cells`` format) and one record per run ``transfer/tsslcd/records/<case>/<condition>/<variant>/<source band>[-to-<target
 band>]/seed-N.json`` (metrics per position and horizon, windows, provenance, peak GPU memory). Resumable (records with ok are skipped).
 
-    python -m experiments.src.transfer_tsslcd run --cases 6a 6b 6c --conditions frozen refit --gpu-fraction 0.1 --max-parallel 8
-    python -m experiments.src.transfer_tsslcd consistency --out-key transfer-ncar-2026-11/step0/consistency_tsslcd.csv
+    python -m experiments.src.transfer_tsslcd run --cases new-receivers june-july new-frequency --conditions frozen refit --gpu-fraction 0.1 --max-parallel 8
+    python -m experiments.src.transfer_tsslcd consistency --out-key transfer/checks/consistency_tsslcd.csv
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ import pandas as pd
 from benchmark.artifacts import code_revision
 from benchmark.paths import REPO_ROOT
 
-PREFIX = "transfer-ncar-2026-11/item6"
+PREFIX = "transfer/tsslcd"
 WEIGHTS = {"600_800": "tsslcd-authors-15min-tuned", "2400_2600": "tsslcd-authors-15min-tuned-2400"}
 SEEDS = (40, 41, 42, 43, 44)
 CORE = ("humanities", "madsen", "moran", "sagepoint")
@@ -106,22 +106,22 @@ def build_specs(repo_root: str, cases: list[str], conditions: list[str], seeds: 
     for cond in conditions:
         for seed in seeds:
             for band in bands:
-                if "6a" in cases:
+                if "new-receivers" in cases:
                     for variant, recv in assignments():
-                        specs.append({"case": "6a", "condition": cond, "seed": seed, "source_band": band, "target_band": band, "variant": variant,
+                        specs.append({"case": "new-receivers", "condition": cond, "seed": seed, "source_band": band, "target_band": band, "variant": variant,
                                       "positions": [oct_position(r, band) for r in recv],
                                       "target_start": OCT[0].isoformat(), "target_end": OCT[1].isoformat()})
-                if "6b" in cases:
+                if "june-july" in cases:
                     for day, label in (("20260628", "june"), ("20260703", "july")):
                         g = common_group(repo_root, JULY_INTERVALS, band, day)
                         if g:
-                            specs.append({"case": "6b", "condition": cond, "seed": seed, "source_band": band, "target_band": band,
+                            specs.append({"case": "june-july", "condition": cond, "seed": seed, "source_band": band, "target_band": band,
                                           "variant": f"run-{day}", **g})
-                if "6c" in cases:
+                if "new-frequency" in cases:
                     for tb in CROSS_BANDS:
                         g = common_group(repo_root, CROSS_INTERVALS, tb, "20260703")
                         if g:
-                            specs.append({"case": "6c", "condition": cond, "seed": seed, "source_band": band, "target_band": tb,
+                            specs.append({"case": "new-frequency", "condition": cond, "seed": seed, "source_band": band, "target_band": tb,
                                           "variant": f"from-{band}", **g})
     return specs
 
@@ -200,12 +200,12 @@ def run_spec(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     import torch
 
-    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src import transfer_cells
     from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     record: dict[str, Any] = {k: v for k, v in spec.items() if k != "positions"}
-    record.update(kind="ncar_tsslcd", positions=spec["positions"], model="tsslcd", code_revision=args.get("code_revision"),
+    record.update(kind="transfer_tsslcd", positions=spec["positions"], model="tsslcd", code_revision=args.get("code_revision"),
                   origin_convention=args.get("origin_convention", "benchmark"))
     started = time.time()
     try:
@@ -225,7 +225,7 @@ def run_spec(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         ae_ctx = ContextTransformerAE(seq_len=CONTEXT, input_dim=800, latent_dim=latent, n_locations=4).to(device)
         ae_fut = FutureAutoencoder(FUTURE, 800, latent).to(device)
         diffusion = DiffusionModel(cond_dim=latent, latent_dim=latent, n_timestep=N_TIMESTEPS, device=device).to(device)
-        with tempfile.TemporaryDirectory(prefix="ncar-tsslcd-") as scratch:
+        with tempfile.TemporaryDirectory(prefix="transfer-tsslcd-") as scratch:
             for part, module in (("ae_ctx", ae_ctx), ("ae_fut", ae_fut), ("diffusion", diffusion)):
                 local = Path(scratch) / f"{part}.pth"
                 client.download_file(bucket, f"{wprefix}/weights/savgol-off/seed-{seed}/{part}.pth", str(local))
@@ -266,9 +266,9 @@ def run_spec(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             mats = {h: {"origin": origins, "pred": pred[:, j, cols].astype(np.float32),
                         "target": values[origin_rows + h][:, cols].astype(np.float32)} for j, h in enumerate(HORIZONS)}
             if args.get("save_arrays", True):
-                table = ncar_cells.save_cell(client, bucket, cell_base(spec, pos), mats, ncar_cells.band_frequencies(spec["target_band"]))
+                table = transfer_cells.save_cell(client, bucket, cell_base(spec, pos), mats, transfer_cells.band_frequencies(spec["target_band"]))
             else:
-                table = ncar_cells.per_bin_table(mats)
+                table = transfer_cells.per_bin_table(mats)
             per_h = {}
             for h, m in mats.items():
                 e = m["pred"].astype(np.float64) - m["target"].astype(np.float64)
@@ -315,7 +315,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     if a.limit:
         specs = specs[:a.limit]
     todo = [s for s in specs if not _done(client, bucket, record_key(s))]
-    print(f"[ncar-tsslcd] {len(specs)} runs, {len(todo)} to do", flush=True)
+    print(f"[transfer-tsslcd] {len(specs)} runs, {len(todo)} to do", flush=True)
     shared = {"repo_root": a.repo_root, "bucket": bucket, "code_revision": a.code_revision or _revision(a.repo_root)}
     ray.init(address=a.address, ignore_reinit_error=True)
     remote = ray.remote(num_cpus=2, num_gpus=a.gpu_fraction, memory=int(16 * 2 ** 30), max_retries=1)(run_spec)
@@ -327,10 +327,10 @@ def cmd_run(a: argparse.Namespace) -> None:
         r = ray.get(done[0])
         ok, failed = ok + bool(r.get("ok")), failed + (not r.get("ok"))
         shown = {k.split(":")[1]: round(v["12"]["mae_db"], 3) for k, v in (r.get("metrics") or {}).items()}
-        print(f"[ncar-tsslcd] {r['case']} {r['condition']} {r['variant']} {r['source_band']}->{r['target_band']} seed{r['seed']} ok={r.get('ok')} "
+        print(f"[transfer-tsslcd] {r['case']} {r['condition']} {r['variant']} {r['source_band']}->{r['target_band']} seed{r['seed']} ok={r.get('ok')} "
               f"n={r.get('n_windows')} mae_t12={shown} gpu={r.get('gpu_peak_allocated_gb')}GB {r.get('error', '')} ({r['wall_seconds']}s) "
               f"[{len(queue) + len(pending)} left]", flush=True)
-    print(f"[ncar-tsslcd] done: {ok} ok, {failed} failed", flush=True)
+    print(f"[transfer-tsslcd] done: {ok} ok, {failed} failed", flush=True)
 
 
 def cmd_consistency(a: argparse.Namespace) -> None:
@@ -353,14 +353,14 @@ def cmd_consistency(a: argparse.Namespace) -> None:
     spec = {"case": "check", "condition": "frozen", "seed": 40, "source_band": "600_800", "target_band": "600_800", "variant": "unswapped",
             "positions": [oct_position(r, "600_800") for r in CORE], "target_start": OCT[0].isoformat(), "target_end": OCT[1].isoformat()}
     shared = {"repo_root": a.repo_root, "bucket": bucket, "code_revision": _revision(a.repo_root), "origin_convention": "tsslcd",
-              "save_arrays": False, "record_key": f"{PREFIX}/consistency/{a.tag}/ncar_tsslcd.json"}
+              "save_arrays": False, "record_key": f"{PREFIX}/consistency/{a.tag}/transfer_tsslcd.json"}
     stock = ray.get(ray.remote(num_cpus=2, num_gpus=a.gpu_fraction, max_retries=0)(ta.job).remote(stock_spec))
     mine = ray.get(ray.remote(num_cpus=2, num_gpus=a.gpu_fraction, max_retries=0)(run_spec).remote(spec, shared))
     rows = []
     old = stored["metrics"]
-    for label, new in (("tsslcd_authors --eval-only", stock), ("ncar_tsslcd (stock origins)", mine)):
+    for label, new in (("tsslcd_authors --eval-only", stock), ("transfer_tsslcd (stock origins)", mine)):
         if not new.get("ok"):
-            rows.append({"model": "tsslcd", "cell": label, "metric": "error", "stored": None, "ncar": None, "diff": None, "error": new.get("error")})
+            rows.append({"model": "tsslcd", "cell": label, "metric": "error", "stored": None, "rescored": None, "diff": None, "error": new.get("error")})
             continue
         for h in HORIZONS:
             if label.startswith("tsslcd_authors"):
@@ -376,7 +376,7 @@ def cmd_consistency(a: argparse.Namespace) -> None:
             ref["rmse"], ref["mape_linear"] = float(np.sqrt(ref["mse"])), None
             for m in ("mae", "mse", "rmse", "mape_linear"):
                 rows.append({"model": "tsslcd", "cell": f"{label}; tuned 600_800 seed 40, October test week, t+{h}, n={new.get('test_windows', new.get('n_windows'))}",
-                             "metric": m, "stored": ref[m], "ncar": vals[m],
+                             "metric": m, "stored": ref[m], "rescored": vals[m],
                              "diff": None if ref[m] is None or vals[m] is None else vals[m] - ref[m]})
     table = pd.DataFrame(rows)
     pd.set_option("display.width", 250)
@@ -397,7 +397,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--cases", nargs="+", default=["6a", "6b", "6c"], choices=["6a", "6b", "6c"])
+    r.add_argument("--cases", nargs="+", default=["new-receivers", "june-july", "new-frequency"], choices=["new-receivers", "june-july", "new-frequency"])
     r.add_argument("--conditions", nargs="+", default=["frozen", "refit"], choices=["frozen", "refit"])
     r.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
     r.add_argument("--bands", nargs="+", default=list(WEIGHTS), choices=list(WEIGHTS), help="source (checkpoint) bands")
@@ -411,7 +411,7 @@ def main(argv=None) -> None:
     c.add_argument("--gpu-fraction", type=float, default=0.1)
     for s in (r, c):
         s.add_argument("--code-revision", default=None)
-        s.add_argument("--address", default="auto")
+        s.add_argument("--address", default=None)
         s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)

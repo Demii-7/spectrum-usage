@@ -5,7 +5,7 @@ Reads ``frequency-ablation-2026-11-classes-deepspred/deepspred2d/600_800/seed-N/
 ``QUANTITIES`` of ``spectral_context_table_36h.py``: three-horizon mean over t+4/12/24, receivers pooled by target-bin count, seed mean, seed sd over per-seed values, interval =
 moving-block bootstrap over origins (block 96) of the seed-averaged per-origin difference, seeds behind every cell. Quantities: mae_real, all_24h (all x shift96), all_36h (all x
 shift144), N_36h / P_36h (N_only / P_only x shift144), P_only_36h on periodic and on non-periodic target bins, all_52h (all x shift210). Output files carry the suffix ``_deepspred``;
-the paper table files of fork AJ are not touched.
+the paper table files of ``spectral_context_table_36h.py`` are not touched.
 
     python paper/tables/spectral_context_table_36h_deepspred.py [--out paper/results] [--upload]
 """

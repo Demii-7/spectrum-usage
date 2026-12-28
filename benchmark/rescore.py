@@ -5,7 +5,7 @@ and the 2400-2600 runs mix 10-30 and 11-03 ends. This job re-evaluates every che
 2026-10-27T20:00Z to 2026-11-03T20:00Z and writes one record per checkpoint with all five metrics (MAE, MSE, RMSE, MAPE linear and dBm).
 
 Sources (see ``inference_benchmark``): ``oct`` (October 1-minute 600-800; restrict with ``--models``), ``band`` (2400-2600 runs),
-``p15`` and ``p15tuned`` (15-minute), ``direct`` (the OFA, Time-LLM, PatchTST, DLinear and residual-head finals of ``tune_direct``).
+``p15`` and ``p15tuned`` (15-minute), ``direct`` (the OFA, Time-LLM, PatchTST and residual-head finals of ``tune_direct``).
 Every record also gets a per-bin table: the evaluator's per-frequency metrics (all five metrics per bin and horizon) for the test
 split are uploaded as ``<output-prefix>/per-bin/<same path>.csv`` and linked from the record as ``per_bin_key``. Stride: 1 everywhere except the 1-minute 1D LSTMs, which score one bin at a time (about
 800 windows per time step) and are thinned by ``--thin-1d-lstm`` (default 10; disclosed in every record).
@@ -185,7 +185,7 @@ def main(argv=None) -> None:
     p.add_argument("--max-parallel", type=int, default=6, help="most tasks in flight at once (memory safety)")
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="rescored")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

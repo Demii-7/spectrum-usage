@@ -13,6 +13,7 @@ from benchmark.optional import require_ray
 from benchmark.registry import get_model_spec
 from benchmark.replicate import _test_metrics
 from benchmark.robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
+from benchmark.storage import default_bucket, ray_storage
 from benchmark.trainable import TuneReporter, run_integrated_trial
 
 MODELS = ("lookbackmean1d", "lookbackmean2d", "lookbackmean4d")
@@ -47,11 +48,12 @@ def launch(args: argparse.Namespace) -> None:
             resourced,
             param_space={"seed": tune.grid_search(list(args.seeds))},
             tune_config=tune.TuneConfig(max_concurrent_trials=args.max_concurrent),
-            run_config=run_config(experiment_name, args.storage_path, max_failures=args.max_failures),
+            run_config=run_config(experiment_name, args.storage_path, args.storage_filesystem, max_failures=args.max_failures),
         )
 
     tuner = build_or_restore(
-        f"{args.storage_path.rstrip('/')}/{experiment_name}", resourced, make_tuner, resume=args.resume
+        f"{args.storage_path.rstrip('/')}/{experiment_name}", resourced, make_tuner, resume=args.resume,
+        storage_filesystem=args.storage_filesystem,
     )
     results = tuner.fit()
     failed = [result.path for result in results if result.error is not None]
@@ -65,11 +67,9 @@ def parse_args(argv=None):
     parser.add_argument("--model", choices=MODELS, required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--bucket", default="spectrum-usage")
+    parser.add_argument("--bucket", default=default_bucket())
     parser.add_argument("--prefix", required=True)
-    parser.add_argument("--endpoint", default="http://minio:9000")
     parser.add_argument("--max-concurrent", type=int, default=2)
-    parser.add_argument("--storage-path", default=None)
     parser.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS))
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--max-failures", type=int, default=DEFAULT_MAX_FAILURES)
@@ -77,13 +77,8 @@ def parse_args(argv=None):
 
 
 def main(argv=None):
-    import os
-
-    from benchmark.storage import MinIOConfig
-
     args = parse_args(argv)
-    os.environ.update(MinIOConfig(args.bucket, args.prefix, args.endpoint).environment())
-    args.storage_path = args.storage_path or f"s3://{args.bucket}/{args.prefix.strip('/')}"
+    args.storage_path, args.storage_filesystem = ray_storage(args.bucket, args.prefix)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     launch(args)
 

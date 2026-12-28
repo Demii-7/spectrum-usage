@@ -44,7 +44,7 @@ QUANTITIES = [("mae_real", "all", "shift96", "all"), ("all_24h", "all", "shift96
               ("P_only_24h_on_P_targets", "P_only", "shift96", "P"), ("P_only_24h_on_N_targets", "P_only", "shift96", "N"),
               ("N_only_24h_on_N_targets", "N_only", "shift96", "N"), ("N_only_36h_on_N_targets", "N_only", "shift144", "N"),
               ("all_52h", "all", "shift210", "all")]
-# reference values quoted in the brief (three-horizon mean, pooled; 600-800 / 2400-2600): all x shift96 and all x shift210, five seeds
+# reference values from the earlier runs (three-horizon mean, pooled; 600-800 / 2400-2600): all x shift96 and all x shift210, five seeds
 REF_ALL = {"lstmattn": ((0.072, 0.496), (0.077, 0.688)), "tsslcd_tuned": ((0.110, 0.532), (0.041, 0.720)), "vanillalstm": ((0.114, 0.490), (0.108, 0.568)),
            "residualvanillalstm": ((0.069, 0.469), (0.057, 0.722)), "autoformer_csa": ((0.047, 0.060), (0.009, 0.018))}
 # seed 42, 600-800, target class all: P_only x shift144 and N_only x shift144
@@ -181,7 +181,7 @@ def main() -> None:
                 for qname, ref in (("all_24h", REF_ALL[model][bi][0]), ("all_52h", REF_ALL[model][bi][1])):
                     r = [x for x in rows if x["band"] == band and x["model"] == model and x["quantity"] == qname]
                     if r:
-                        checks.append({"check": f"reference (brief, 5 seeds): {qname}", "model": model, "band": band, "value": r[0]["mean"], "reference": ref,
+                        checks.append({"check": f"reference (5 seeds): {qname}", "model": model, "band": band, "value": r[0]["mean"], "reference": ref,
                                        "difference": r[0]["mean"] - ref, "n_seeds": r[0]["n_seeds"]})
             if band == "600_800" and model in REF_42 and 42 in data:
                 c1 = {42: data[42]}
@@ -189,9 +189,9 @@ def main() -> None:
                     cc = cell(c1, cond, "all")
                     if cc:
                         v = cc["per_seed"][42]
-                        checks.append({"check": f"reference (brief, seed 42): {qname}", "model": model, "band": band, "value": v["dis"] - v["real"], "reference": ref,
+                        checks.append({"check": f"reference (seed 42): {qname}", "model": model, "band": band, "value": v["dis"] - v["real"], "reference": ref,
                                        "difference": v["dis"] - v["real"] - ref, "n_seeds": 1})
-    # reproduction of the existing frozen-input ablation (frequency_ablation.csv, per-region deltas): the brief's reference values are UNWEIGHTED region means; the
+    # reproduction of the existing frozen-input ablation (frequency_ablation.csv, per-region deltas): the reference values are UNWEIGHTED region means; the
     # class tables pool the target bins of all regions (weights = number of target bins), so the like-for-like reference is the same file weighted by n_bins
     try:
         old = pd.read_csv(io.BytesIO(ft.get(client, "analysis-outputs/frequency_ablation.csv")))

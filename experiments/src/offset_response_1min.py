@@ -47,9 +47,9 @@ STRIDE = {"2d": 20, "1d": 100}
 RANGE = ("2026-10-27T20:00:00Z", "2026-11-03T20:00:00Z")
 ONE_STEP_MODELS = ("linearar1d", "residuallinearar1d", "vanillalstm1d", "residualvanillalstm", "linearar2d", "residuallinearar2d", "vanillalstm", "lstmattn",
                    "temporalconvnet", "autoformer_csa")
-DIRECT_MODELS = ("revinmlp", "patchtst", "nlinear", "dlinear", "residuallinearar2d", "linearar2d", "deepspred2d")
+DIRECT_MODELS = ("revinmlp", "patchtst", "residuallinearar2d", "linearar2d", "deepspred2d")
 NEURAL = {"vanillalstm1d", "residualvanillalstm", "vanillalstm", "lstmattn", "temporalconvnet", "autoformer_csa"}
-INTRINSIC = {"revinmlp": "full", "patchtst": "full", "nlinear": "last value subtracted", "dlinear": "decomposition (moving-average trend)",
+INTRINSIC = {"revinmlp": "full", "patchtst": "full", 
              "residuallinearar1d": "partial", "residuallinearar2d": "partial", "residualvanillalstm": "partial", 
              "deepspred2d": "none (encoder-decoder skip connections; inputs clipped at the rendered z range)"}
 
@@ -188,7 +188,7 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="offset-response-1min-oct2026")
     p.add_argument("--code-revision", default=None)
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

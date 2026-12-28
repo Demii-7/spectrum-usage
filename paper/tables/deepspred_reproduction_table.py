@@ -29,7 +29,7 @@ ROWS = [
     ("Rect., hop 126", ["c58d32f53cad", "cc28f79072b2"]),
 ]
 GRAY = "gray"          # rows for the grayscale runs are added from dbspace JSONs whose run key ends in |gray
-# LTE transfer (Tukey hop 224, K = T = 16): seed 0 from the collaborator's campaign, seeds 1-2 from ray_campaign.LTE_RUNS (2026-11-12)
+# LTE transfer (Tukey hop 224, K = T = 16): seed 0 from the first campaign, seeds 1-2 from ray_campaign.LTE_RUNS
 # runs whose model cells are printed as "--" in the LaTeX table (TABLE.md keeps the numbers): the LTE from-scratch run froze after epoch 1
 # (train_o_lte_scratch_tukey224d_s0_rule-none.log), so its error is not a result; remove once the replicates are in
 WITHHELD = {"4dfd1d59c176"}
@@ -61,7 +61,7 @@ def mean(xs):
 
 def row(shas, recs, dbs, k):
     got = [dbs[s] for s in shas if s in dbs]
-    # pixel MSE: the collaborator's record where it exists, else the rescorer's (identical to 1e-7 where both exist)
+    # pixel MSE: the training record where it exists, else the rescorer's (identical to 1e-7 where both exist)
     pix_m = mean([recs[s][1]["model"]["mse"]["uint8_mean_per_channel"][k] if s in recs else dbs[s]["uint8_mse"]["model"][k]
                   for s in shas if s in recs or s in dbs])
     pix_l = mean([recs[s][1]["trivial_references"]["lookback_mean"]["mse"]["uint8_mean_per_channel"][k] if s in recs

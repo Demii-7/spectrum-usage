@@ -65,7 +65,7 @@
   ],
   "init_from": null,
   "dataset_meta": {
-   "source": "/workspace/spectrum-usage/data/datasets/deepspred/LTE-Spectrum-Dataset",
+   "source": "data/datasets/deepspred/LTE-Spectrum-Dataset",
    "n_files": 2400,
    "first": "2023-05-02T09:51:54",
    "last": "2023-05-02T10:31:53",

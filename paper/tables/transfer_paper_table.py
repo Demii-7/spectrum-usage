@@ -1,7 +1,7 @@
 """Build the paper's transfer table (latex/transfer-table.tex, Table tab:transfer).
 
-Inputs are the tables of the NCAR transfer batch (paper/tables/ncar_transfer_tables.py):
-  --tables   directory holding transfer_combined.csv, ncar_transfer_target_level.csv, ncar_transfer_coverage.csv
+Inputs are the tables of the transfer experiments (paper/tables/transfer_tables.py):
+  --tables   directory holding transfer_combined.csv, transfer_target_level.csv, transfer_coverage.csv
   --baselines paper/results/transfer_baselines.csv (reference-week baselines)
 
 Every cell is test MAE in dB, mean over t+4, t+12, t+24 (1, 3, 6 h), seeds averaged, group = mean over receivers.
@@ -80,7 +80,7 @@ def main():
     ap.add_argument("--out", default="latex/transfer-table.tex")
     a = ap.parse_args()
     d = Path(a.tables)
-    t = pd.read_csv(d / "ncar_transfer_target_level.csv")
+    t = pd.read_csv(d / "transfer_target_level.csv")
     t = t[t.horizon.isin(H)]
     sc = pd.read_csv(a.scope)
     sc = sc[sc.horizon.isin(H)]
@@ -91,7 +91,7 @@ def main():
     g = (t.groupby(["model", "rep", "condition", "source_band", "target_band", "group", "receiver", "horizon"]).mae_db.mean()
          .groupby(["model", "rep", "condition", "source_band", "target_band", "group", "horizon"]).mean()
          .groupby(["model", "rep", "condition", "source_band", "target_band", "group"]).mean())
-    cov = pd.read_csv(d / "ncar_transfer_coverage.csv")
+    cov = pd.read_csv(d / "transfer_coverage.csv")
     bad = {(r.model, r.rep, r.group, r.source_band, r.target_band) for r in cov[~cov.complete].itertuples()}
     b = pd.read_csv(a.baselines)
     b = b[b.horizon.astype(str).isin([str(h) for h in H])]

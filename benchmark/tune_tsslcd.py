@@ -10,7 +10,7 @@ trial and every final costs the same:
 Candidate 0 is the authors' defaults (32, 1e-4, 256, 0.1); the rest are random draws from an RNG seeded by the group name, so
 ``--budget 8`` is a prefix of ``--budget 16`` and a later larger-budget run reuses every finished trial.
 
-Protocol: savgol off (the benchmark's raw series; see CAMPAIGN 22.2), search seed 42, objective = raw-target mean-over-horizons MAE
+Protocol: savgol off (the benchmark's raw series), search seed 42, objective = raw-target mean-over-horizons MAE
 (t+1, t+15, t+60) on the validation partition (2026-10-25 13:55 to 10-27 13:55), no eval-time smoothing. Finals retrain the winner with
 seeds 40-44 and score the test range with the same three eval-smoothing settings as the untuned runs.
 
@@ -36,6 +36,7 @@ import sys
 import time
 from typing import Any
 from benchmark.paths import REPO_ROOT
+from benchmark.search import best_trial, read_records, run_calls
 
 BAND = "600_800"          # the candidate draws are seeded with this string whatever ``--band`` is, so every band searches the SAME 16 candidates
 SEARCH_SEED = 42
@@ -70,13 +71,6 @@ def candidate_list(budget: int) -> list[dict[str, Any]]:
     return candidates
 
 
-def pick_winner(records: list[dict[str, Any]]) -> dict[str, Any]:
-    done = [r for r in records if r.get("ok") and r.get("objective") is not None and r["objective"] == r["objective"]]
-    if not done:
-        raise ValueError("no completed trials")
-    return min(done, key=lambda r: (r["objective"], r["candidate_id"]))
-
-
 def trial_job(spec: dict[str, Any]) -> dict[str, Any]:
     """Remote worker: one candidate at the full schedule, scored on the validation partition."""
     os.chdir(spec["repo_root"])
@@ -104,26 +98,9 @@ def trial_job(spec: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def read_trials(client, bucket: str, prefix: str) -> list[dict[str, Any]]:
-    out = []
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/trial-"):
-        for obj in page.get("Contents", []):
-            out.append(json.loads(client.get_object(Bucket=bucket, Key=obj["Key"])["Body"].read()))
-    return out
-
-
-def run_bounded(ray, fn, specs: list[dict[str, Any]], options: dict[str, Any], limit: int) -> list[dict[str, Any]]:
-    remote = ray.remote(**options)(fn)
-    queue, pending, results = list(specs), [], []
-    while queue or pending:
-        while queue and (limit <= 0 or len(pending) < limit):
-            pending.append(remote.remote(queue.pop(0)))
-        done, pending = ray.wait(pending, num_returns=1)
-        row = ray.get(done[0])
-        results.append(row)
-        print(f"[tune-tsslcd] {row.get('candidate_id') or row.get('seed')} ok={row.get('ok')} "
-              f"obj={row.get('objective')} {row.get('error', '')} ({row.get('wall_seconds')}s) [{len(queue) + len(pending)} left]", flush=True)
-    return results
+def report(row: dict[str, Any], left: int) -> None:
+    print(f"[tune-tsslcd] {row.get('candidate_id') or row.get('seed')} ok={row.get('ok')} obj={row.get('objective')} "
+          f"{row.get('error', '')} ({row.get('wall_seconds')}s) [{left} left]", flush=True)
 
 
 def main(argv=None) -> None:
@@ -148,7 +125,7 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--tuning-prefix", default=None, help=f"default tuning/tsslcd_authors/{BAND} (1min) or tuning/tsslcd_authors/15min/{BAND}")
     p.add_argument("--output-prefix", default=None, help="finals' result prefix (default tsslcd-authors-tuned, or tsslcd-authors-15min-tuned)")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     fifteen = args.resolution == "15min"
@@ -171,18 +148,18 @@ def main(argv=None) -> None:
     finals_smooth = ("1:1:centered",) if fifteen else DEFAULT_EVAL_SMOOTH
 
     candidates = candidate_list(args.budget)
-    done = {r["candidate_id"] for r in read_trials(client, bucket, args.tuning_prefix) if r.get("ok")}
+    done = {r["candidate_id"] for r in read_records(client, bucket, args.tuning_prefix + "/trial-") if r.get("ok")}
     trials = [{"prefix": args.tuning_prefix, "bucket": bucket, "repo_root": args.repo_root, "index": i, "parameters": c,
                "run": {**base, "eval_smooth": [parse_eval_smooth("1:1:centered")]}}
               for i, c in enumerate(candidates) if i >= args.from_index and candidate_id(c) not in done]
     print(f"[tune-tsslcd] {len(candidates)} candidates, {len(trials)} trials to run", flush=True)
     if not args.skip_trials:
-        run_bounded(ray, trial_job, trials, options, args.max_parallel)
+        run_calls(ray, [(trial_job, options, (t,)) for t in trials], args.max_parallel, report)
     if args.trials_only:
         print("[tune-tsslcd] --trials-only: finals skipped", flush=True)
         return
 
-    winner = pick_winner(read_trials(client, bucket, args.tuning_prefix))
+    winner = best_trial(read_records(client, bucket, args.tuning_prefix + "/trial-"))
     print(f"[tune-tsslcd] winner {winner['candidate_id']} objective={winner['objective']:.4f} {winner['parameters']}", flush=True)
     finals = []
     for seed in FINAL_SEEDS:
@@ -199,7 +176,7 @@ def main(argv=None) -> None:
         finals.append({**base, "seed": seed, "hparams": winner["parameters"], "score_partition": "test", "save_weights": True,
                        "eval_smooth": [parse_eval_smooth(s) for s in finals_smooth]})
     print(f"[tune-tsslcd] {len(finals)} final seed runs", flush=True)
-    run_bounded(ray, job, finals, options, args.max_parallel)
+    run_calls(ray, [(job, options, (f,)) for f in finals], args.max_parallel, report)
 
 
 if __name__ == "__main__":

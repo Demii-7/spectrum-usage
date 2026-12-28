@@ -42,9 +42,7 @@ SUPPORTED_MODELS = {
                      # handled this since the port but the name was never added here, so
                      # train_integrated refused it and the reproduction ran standalone.
     "ofa",           # GPT4TS arm: no reprogramming, no prompt, ln+wpe partially fine-tuned.
-    "dlinear",       # TSLib DLinear port (models/DLinear.py), direct multi-step
     "patchtst",      # channel-independent PatchTST (models/PatchTST.py)
-    "nlinear",       # linear forecaster with last-value normalization (models/NLinear.py)
     "revinmlp",      # instance-normalized channel-shared MLP (models/RevINMLP.py)
     "vanillalstm",
     "vanillalstm1d",
@@ -101,7 +99,7 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
         return SpectrumLLMForecaster(predictor_config)
 
 
-    if model_name in ("dlinear", "patchtst", "nlinear", "revinmlp"):
+    if model_name in ("patchtst", "revinmlp"):
         if train_data.ndim != 2:
             raise ValueError(
                 f"Error! {model_name} expects training data shaped "
@@ -113,14 +111,6 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
                 "input_size": int(train_data.shape[-1]),
             }
         }
-        if model_name == "dlinear":
-            from models.DLinear import DLinearForecaster
-
-            return DLinearForecaster(predictor_config)
-        if model_name == "nlinear":
-            from models.NLinear import NLinearForecaster
-
-            return NLinearForecaster(predictor_config)
         if model_name == "revinmlp":
             from models.RevINMLP import RevINMLPForecaster
 
@@ -188,11 +178,9 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
             "model": {
                 "input_sequence_length": int(model_cfg["input_sequence_length"]),
                 "prediction_horizon": int(model_cfg["prediction_horizon"]),
-                
                 "input_size": int(train_data.shape[-1]),
                 "hidden_size": int(model_cfg.get("hidden_size", 128)),
                 "num_layers": int( model_cfg.get("num_layers", 1)),
-                
                 "dropout": float( model_cfg.get("dropout", 0.0)),
                 "output_strategy": str(model_cfg.get("output_strategy", "final_hidden",)),
                 "bidirectional": bool(model_cfg.get("bidirectional", False,)
@@ -285,7 +273,6 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
         predictor_config = {
             "model": {
                 **dict(model_cfg),
-                
                 "input_sequence_length": int( model_cfg["input_sequence_length"]),
                 "prediction_horizon": int( model_cfg["prediction_horizon"]),
                 

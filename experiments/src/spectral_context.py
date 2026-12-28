@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
@@ -15,8 +14,8 @@ import yaml
 
 from benchmark.tuning_config import inject_parameters
 from benchmark.optional import require_ray
-from benchmark.replicate import SEEDS, _s3_filesystem, resolve_winner
-from benchmark.storage import MinIOConfig
+from benchmark.replicate import SEEDS, resolve_winner
+from benchmark.storage import default_bucket, ray_storage
 from benchmark.trainable import TuneReporter, run_integrated_trial
 
 
@@ -196,12 +195,10 @@ def launch(args: argparse.Namespace) -> None:
     from ray import tune
     from ray.tune import RunConfig
 
-    os.environ.update(MinIOConfig(args.bucket, args.prefix, args.endpoint).environment())
-    filesystem = _s3_filesystem(args.endpoint)
     base_config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     regions = non_noise_regions(args.regions)
     parameters, _, source_metrics = resolve_winner(
-        args.search_path, args.model, filesystem,
+        args.search_path, args.model,
     )
     trainable = _campaign_trainable(base_config, args.model, parameters, regions)
     output = args.output_dir
@@ -227,7 +224,7 @@ def launch(args: argparse.Namespace) -> None:
             "seed": tune.grid_search(list(SEEDS)),
         },
         tune_config=tune.TuneConfig(max_concurrent_trials=args.max_concurrent),
-        run_config=RunConfig(name=f"{args.model}-spectral-context", storage_path=args.storage_path),
+        run_config=RunConfig(name=f"{args.model}-spectral-context", storage_path=args.storage_path, storage_filesystem=args.storage_filesystem),
     )
     results = tuner.fit()
     failed = [result.path for result in results if result.error is not None]
@@ -261,17 +258,15 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--regions", type=Path, default=DEFAULT_REGIONS)
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--table", type=Path, required=True)
-    parser.add_argument("--bucket", default="spectrum-usage")
+    parser.add_argument("--bucket", default=default_bucket())
     parser.add_argument("--prefix", required=True)
-    parser.add_argument("--endpoint", default="http://minio:9000")
-    parser.add_argument("--storage-path", default=None)
     parser.add_argument("--max-concurrent", type=int, default=8)
     parser.add_argument("--cpus-per-task", type=float, default=2.0)
     parser.add_argument("--gpus-per-task", type=float, default=0.5)
     args = parser.parse_args(argv)
     if not 0.0 <= args.gpus_per_task <= 0.5:
         parser.error("--gpus-per-task must be at least zero and at most 0.5")
-    args.storage_path = args.storage_path or f"s3://{args.bucket}/{args.prefix.strip('/')}"
+    args.storage_path, args.storage_filesystem = ray_storage(args.bucket, args.prefix)
     return args
 
 

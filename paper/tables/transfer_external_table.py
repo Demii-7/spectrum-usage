@@ -1,4 +1,4 @@
-"""Aggregate the frozen-transfer results on COSMOS, AERPAW and ARA (``experiments.src.transfer_external``) from the durable bucket.
+"""Aggregate the frozen-transfer results on COSMOS, AERPAW and ARA (``experiments.src.transfer_external``) from storage.
 
 Reads ``transfer15-external-oct2026/{A,B,baseline}/**/summary.json`` (stage A frozen, stage B per-window centering, persistence and
 96-step lookback mean), writes one long CSV (run x horizon) and prints, per platform and band at one horizon, the mean over targets

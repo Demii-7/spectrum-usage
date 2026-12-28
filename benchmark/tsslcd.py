@@ -1,7 +1,7 @@
 """The TSS-LCD authors' released model on POWDER, with the two smoothing settings as explicit switches.
 
 The authors' released pipeline has two undocumented smoothing steps that carry its headline result (see
-``training/TSS-LCD/MODEL_CARD.md``): a centred Savitzky-Golay filter (window 51, order 2) applied to the whole series
+``third_party/tss-lcd-patch/README.md``): a centred Savitzky-Golay filter (window 51, order 2) applied to the whole series
 before windowing, and a centred moving average applied to the predictions and the ground truth at evaluation time (their
 test script hard-codes both windows to 1 = off; their reported numbers come from larger windows). Neither can be switched
 off in their code. Here both are settings, and everything else follows the benchmark protocol:
@@ -837,7 +837,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--time-inference", action="store_true", help="opt-in: also time one forecast call at batch 1 and 32 (record key ``timing``); use with a whole GPU")
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="tsslcd-authors-results")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     return p.parse_args(argv)
 

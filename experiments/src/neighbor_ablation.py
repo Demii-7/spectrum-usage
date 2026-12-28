@@ -221,13 +221,13 @@ def main(argv=None) -> None:
     p.add_argument("--readout", choices=("as_evaluated", "nearest_cell", "sharp"), default="as_evaluated",
                    help="how the forecast map is read at the receivers (default: IDW over all grid cells, as before); a non-default readout needs its own --prefix")
     p.add_argument("--dswin-seeds", type=int, nargs="+", default=None, help="seeds of dswinlstm_i (default: seed 42 only, as before)")
-    p.add_argument("--node-ips", nargs="+", default=None, help="pin the CPU-only cells round-robin to these Ray nodes (opt-in, e.g. the UC CPU-only nodes)")
+    p.add_argument("--node-ips", nargs="+", default=None, help="pin the CPU-only cells round-robin to these Ray nodes")
     p.add_argument("--max-parallel", type=int, default=10)
     p.add_argument("--skip-done", action="store_true")
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="neighbor-ablation-oct2026")
     p.add_argument("--tuning-prefix", default="tuning")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if args.readout != "as_evaluated" and args.prefix.strip("/") == "neighbor-ablation-oct2026":

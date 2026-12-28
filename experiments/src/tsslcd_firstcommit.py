@@ -1,9 +1,7 @@
 """The TSS-LCD authors' first commit (d2d4f29) on the authors' own data: savgol and eval-time averaging as switches.
 
-The collaborator's reproduction (``training/TSS-LCD/repro/``) reproduced the first commit's result with both smoothing steps on
-(MSE 0.164-0.195 over three seeds, their overlapping split). This runner answers what it comes to with each step off, using the
-same protocol, which ``training/SpectrumLLM``-style harness files in this repo document (``run_firstcommit_eval.py``) and the
-authors' first-commit ``train.py`` defines:
+With both smoothing steps on, the first commit gives an MSE of 0.164-0.195 over three seeds on the authors' overlapping split.
+This runner measures the error with each step off, under the same protocol (the authors' first-commit ``train.py``):
 
 * data: the authors' recovered series (``datasets/tsslcd/trainDataset.csv`` + ``testDataset.csv``, 6838 rows x 750 columns =
   3 AERPAW nodes x 250 bins, dBm, 1 minute), min-max scaled on the whole series (as they do);
@@ -22,7 +20,7 @@ Every model is scored in a 2 x 2 grid: averaging on/off x ground truth = the ser
 authors' protocol: smoothed when savgol is on) or the raw unfiltered measurement ("raw target"). Persistence is reported on the
 raw series.
 
-    python -m experiments.src.tsslcd_firstcommit score --arms paper_s0 paper_s1 paper_s2   # existing collaborator checkpoints, CPU
+    python -m experiments.src.tsslcd_firstcommit score --arms paper_s0 paper_s1 paper_s2   # checkpoints of run_firstcommit_eval.py, CPU
     python -m experiments.src.tsslcd_firstcommit train --savgol off on --seeds 0 1 2       # retrain with the switches, GPU
     python -m experiments.src.tsslcd_firstcommit horizons                                   # score the saved retrains at steps 1-10
 
@@ -53,7 +51,7 @@ EPOCHS = {"ctx": 300, "fut": 300, "diff": 2000}
 TRAIN_FRACTION, TEST_START = 0.8, 0.555
 DATA = "datasets/tsslcd"
 CKPT = "checkpoints/repro/tsslcd_firstcommit"
-MASK_SEED = 1234                       # the collaborator's evaluation seed for the test-time masking
+MASK_SEED = 1234                       # evaluation seed for the test-time masking
 
 
 # ------------------------------------------------------------------------------------------------------ data
@@ -274,7 +272,7 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
                     module.load_state_dict(torch.load(path, map_location=device))
             record.update(savgol=savgol)
         elif spec["mode"] == "score":
-            savgol = "on"                                     # the collaborator's arms were trained on the filtered series
+            savgol = "on"                                     # those checkpoints were trained on the filtered series
             models = build_models(device)
             with tempfile.TemporaryDirectory(prefix="tsslcd-ckpt-") as scratch:
                 for part, module in zip(("ae_ctx", "ae_fut", "diffusion"), models):
@@ -324,7 +322,7 @@ def main(argv=None) -> None:
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="mode", required=True)
-    s = sub.add_parser("score", help="score the collaborator's first-commit checkpoints (CPU)")
+    s = sub.add_parser("score", help="score the checkpoints of run_firstcommit_eval.py (CPU)")
     s.add_argument("--arms", nargs="+", default=["paper_s0", "paper_s1", "paper_s2"])
     t = sub.add_parser("train", help="retrain with the switches (GPU)")
     t.add_argument("--savgol", nargs="+", default=["off", "on"], choices=["on", "off"])
@@ -341,7 +339,7 @@ def main(argv=None) -> None:
         q.add_argument("--device", default=None)
         q.add_argument("--bucket", default=None)
         q.add_argument("--output-prefix", default="tsslcd-firstcommit-results" if q is not h else "tsslcd-firstcommit-horizons")
-        q.add_argument("--address", default="auto")
+        q.add_argument("--address", default=None)
         q.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

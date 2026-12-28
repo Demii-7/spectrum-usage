@@ -1,8 +1,8 @@
 """Evaluate exported checkpoints on a chosen test range, on any Ray cluster.
 
-Standalone by design: everything comes from the durable Chameleon bucket (checkpoints plus
+Standalone by design: everything comes from storage (checkpoints plus
 the ``*_run_costs.json`` next to each one, which holds the exact model/train config) and the
-data files, so it needs no MinIO campaign state. Results go back to the bucket as CSV.
+data files, so it does not need the Ray Tune folders. Results go back to the bucket as CSV.
 
     python -m benchmark.final_eval --prefixes checkpoints-oct2026 checkpoints-oct2026-r2 \
         --test-end 2026-11-03T20:00:00Z --output-prefix oct2026-results/final-eval
@@ -317,7 +317,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--gpu-fraction", type=float, default=0.25)
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="oct2026-results/final-eval")
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 

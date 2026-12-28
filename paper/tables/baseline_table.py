@@ -10,6 +10,11 @@ own pipeline), so the rows sit next to the learned models'.
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import argparse
 import json
 import os
@@ -63,14 +68,14 @@ def table(sweeps: dict[tuple, dict]) -> pd.DataFrame:
 
 
 def main() -> None:
-    import boto3
+    from benchmark.storage import spectrum_s3_client
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--bucket", default="spectrum")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
-    client = boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT_URL"])
+    client = spectrum_s3_client()
     sweeps = {}
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=args.bucket, Prefix=args.prefix.rstrip("/") + "/sweep/"):
         for obj in page.get("Contents", []):

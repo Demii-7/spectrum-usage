@@ -29,13 +29,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = os.environ.get("REPO_ROOT", REPO_ROOT)
+ROOT = os.environ.get("REPO_ROOT", str(Path(__file__).resolve().parents[2]))
 BANDS = ("600_800", "2400_2600")
 SAVGOL = ("off", "centered", "causal")
 EVAL_SMOOTH = [(1, 1, "centered"), (6, 3, "centered"), (6, 3, "causal")]
 OUT = "paper/results/tsslcd_protocol_baseline.csv"
 OUT_FULL = "paper/results/tsslcd_protocol_baseline_fullweek.csv"
-# The stored 600-800 TSS-LCD runs with savgol off and centered (``tsslcd-authors-full/``, CAMPAIGN 22.2) were scored on 9,888 windows: the test files had been synced only
+# The stored 600-800 TSS-LCD runs with savgol off and centered (``tsslcd-authors-full/``) were scored on 9,888 windows: the test files had been synced only
 # up to 2026-11-03 18:46 UTC, 74 minutes before the end of the test week (the current data give 9,962 windows; ending the range at 18:46 reproduces 9,888 exactly).
 # To compare like with like the 600-800 median is scored on that same window set in the main CSV; the full-week version is written separately.
 MATCHED_END = "2026-11-03T18:46:00Z"

@@ -32,6 +32,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from benchmark.paths import REPO_ROOT
+from benchmark.search import best_by_mean, finished_record
 
 SEARCH_SEED, BUDGET = 42, 16
 TUNE_HORIZONS = (12, 192)
@@ -65,16 +66,6 @@ def candidate_list(arm: str, budget: int = BUDGET, seed: int = SEARCH_SEED) -> l
 def flags(params: dict[str, Any]) -> list[str]:
     return ["--lr", str(params["lr"]), "--llm-layers", str(params["llm_layers"]), "--patch-length", str(params["patch_length"]),
             "--patch-stride", str(params["patch_stride"]), "--d-model", str(params["d_model"]), "--d-ff", str(params["d_ff"])]
-
-
-def pick_winner(scores: dict[int, dict[int, float]], horizons=TUNE_HORIZONS) -> tuple[int, float] | None:
-    """scores[candidate][horizon] -> (candidate, mean validation MSE) of the best candidate scored at every tuning horizon."""
-    complete = {c: sum(v[h] for h in horizons) / len(horizons)
-                for c, v in scores.items() if all(h in v and math.isfinite(v[h]) for h in horizons)}
-    if not complete:
-        return None
-    best = min(complete, key=lambda c: (complete[c], c))
-    return best, complete[best]
 
 
 def trial_key(prefix: str, channels: int, arm: str, index: int, horizon: int) -> str:
@@ -144,14 +135,6 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def _done(client, bucket: str, key: str) -> dict[str, Any] | None:
-    try:
-        record = json.loads(client.get_object(Bucket=bucket, Key=key)["Body"].read())
-        return record if record.get("ok") else None
-    except Exception:
-        return None
-
-
 def _run_all(ray, specs: list[dict[str, Any]], label: str, gpu_fraction: float) -> list[dict[str, Any]]:
     remote = ray.remote(num_cpus=4, num_gpus=gpu_fraction, max_retries=1)(job)
     pending, results = [remote.remote(s) for s in specs], []
@@ -179,7 +162,7 @@ def main(argv=None) -> None:
     p.add_argument("--trials-only", action="store_true")
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="llm-tuning-electrosense")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
@@ -198,7 +181,7 @@ def main(argv=None) -> None:
         for arm in args.arms:
             for index, params in enumerate(candidate_list(arm, args.budget)):
                 for horizon in TUNE_HORIZONS:
-                    record = _done(client, bucket, trial_key(args.output_prefix, channels, arm, index, horizon))
+                    record = finished_record(client, bucket, trial_key(args.output_prefix, channels, arm, index, horizon))
                     if record:
                         scores.setdefault((channels, arm), {}).setdefault(index, {})[horizon] = float(record["best_val_mse_std"])
                     else:
@@ -214,7 +197,7 @@ def main(argv=None) -> None:
     # 2. winners, written down before any test-scored run
     winners: dict[str, Any] = {}
     for (channels, arm), table in sorted(scores.items()):
-        picked = pick_winner(table)
+        picked = best_by_mean(table, TUNE_HORIZONS)
         if picked is None:
             print(f"[llm-tune] no complete candidate for spec{channels} {arm}", flush=True)
             continue
@@ -231,7 +214,7 @@ def main(argv=None) -> None:
         channels, arm = int(key.split("/")[0][4:]), key.split("/")[1]
         for horizon in args.horizons:
             for seed in args.seeds:
-                if not _done(client, bucket, final_key(args.output_prefix, channels, arm, horizon, seed)):
+                if not finished_record(client, bucket, final_key(args.output_prefix, channels, arm, horizon, seed)):
                     finals.append({**base, "kind": "final", "channels": channels, "arm": arm, "index": win["index"], "horizon": horizon,
                                    "seed": seed, "params": win["params"]})
     print(f"[llm-tune] {len(finals)} finals to run", flush=True)

@@ -1,20 +1,20 @@
-"""NCAR transfer batch, item 2: the week-2 table (later interval: the four core receivers, 2026-11-03 20:00 to 11-10 20:00 UTC).
+"""the week-2 table (later interval: the four core receivers, 2026-11-03 20:00 to 11-10 20:00 UTC).
 
 Sources (existing records, nothing rescored):
   week 2     ``rescored-week2full/p15tuned/<band>/<rep>/<model>/seed-N.json`` (tuned rolled-out 1D/2D, t+4..t+48) and
              ``rescored-week2full/direct/15min/<band>/<rep>/<model>/h<h>/seed-N.json`` (direct finals, one record per trained horizon);
              TSS-LCD ``tsslcd-authors-15min-{tuned,tuned-2400,default,default-2400}-week2full/savgol-<s>/seed-N.json``.
   October    the same rescore code on the October test week: ``rescored/p15tuned/...`` and ``rescored/direct/15min/...``; TSS-LCD
-             ``tsslcd-authors-15min-{tuned,...}/savgol-<s>/seed-N.json`` (the records the Part 1 table uses).
-  baselines  item 1 (``paper/results/transfer_baselines.csv``, group ``core4_week2``: the transfer windows, history taken from the 24 h
-             before the week) and, recomputed here from the item-1 arrays (``transfer-ncar-2026-11/item1/powder/<receiver>/20261025T1355Z-week2/
+             ``tsslcd-authors-15min-{tuned,...}/savgol-<s>/seed-N.json`` (the records the main table uses).
+  baselines  (``paper/results/transfer_baselines.csv``, group ``core4_week2``: the transfer windows, history taken from the 24 h
+             before the week) and, recomputed here from the baseline arrays (``transfer/baselines/powder/<receiver>/20261025T1355Z-week2/
              <band>/<baseline>/forecasts.npz``), the same baselines restricted to the rescore windows (origins whose 96-step history lies inside
              the week, i.e. origin >= 11-04 19:45; the rescore keeps history inside its range).
 Metrics: MAE, MSE, RMSE (= sqrt of the pooled MSE, as the records), MAPE linear and dBm; TSS-LCD records have MAE and MSE only (RMSE = sqrt(MSE),
 MAPE NA). Seed mean, SE = sd / sqrt(n_seeds). ``mean`` row = mean over t+4/12/24/48 per seed, then over seeds. 4D models and STS-PredNet: NA rows
 (no week-2 source). Per-bin files: the rescore records' ``per_bin_key`` (pooled over the four receivers, per frequency and horizon).
 
-    python paper/tables/ncar_week2_table.py --out-dir /tmp/item2 --s3-tag v1
+    python paper/tables/transfer_week2_table.py --out-dir week2 --s3-tag v1
 """
 from __future__ import annotations
 
@@ -122,7 +122,7 @@ def restricted_baselines(c) -> pd.DataFrame:
         for name in BASELINES:
             acc: dict[int, list] = {}
             for r in CORE4:
-                key = f"transfer-ncar-2026-11/item1/powder/{r}/20261025T1355Z-week2/{band}/{name}/forecasts.npz"
+                key = f"transfer/baselines/powder/{r}/20261025T1355Z-week2/{band}/{name}/forecasts.npz"
                 try:
                     mats = load_npz(c.get_object(Bucket=B, Key=key)["Body"].read())
                 except Exception:
@@ -156,7 +156,7 @@ def main() -> None:
     p.add_argument("--out-dir", default="paper/results")
     p.add_argument("--baselines", default="paper/results/transfer_baselines.csv")
     p.add_argument("--part1", default="paper/results/part1_per_horizon_15min.csv")
-    p.add_argument("--s3-tag", default=None, help="also upload the outputs to transfer-ncar-2026-11/item2/tables/<tag>/ (never overwritten)")
+    p.add_argument("--s3-tag", default=None, help="also upload the outputs to transfer/week2/tables/<tag>/ (never overwritten)")
     a = p.parse_args()
     from experiments.src.transfer_cells import tags
     from benchmark.storage import spectrum_s3_client
@@ -174,7 +174,7 @@ def main() -> None:
     seeds = s[s.metric == "mae"].pivot_table(index=["source", "band", "rep", "model", "horizon"], columns="week", values="seeds", aggfunc="first")
     seeds.columns = [f"{wk}_seeds" for wk in seeds.columns]
     table = wide.join(meta).join(seeds).reset_index()
-    # baselines: item 1 (transfer windows) and restricted to the rescore windows
+    # baselines (transfer windows) and restricted to the rescore windows
     base = pd.read_csv(a.baselines)
     base = base[(base.level == "group") & (base.group == "core4_week2")]
     for name in BASELINES:
@@ -197,7 +197,7 @@ def main() -> None:
     table["horizon_sort"] = table.horizon.map(lambda h: 99 if h == "mean" else int(h))
     table = table.sort_values(["band", "source", "model", "rep", "horizon_sort"]).drop(columns="horizon_sort")
     index = pd.DataFrame(idx2 + idxo)
-    # October check against the Part 1 table (rolled: rescored/p15tuned is its source; direct: Part 1 reads direct-tuning finals)
+    # October check against the main table (rolled: rescored/p15tuned is its source; direct: the main comparison reads direct-tuning finals)
     p1 = pd.read_csv(a.part1)
     p1 = p1[(p1.metric == "mae") & p1.horizon.isin(H4)]
     chk = []
@@ -217,7 +217,7 @@ def main() -> None:
     for name, frame in files.items():
         frame.to_csv(out / name, index=False)
         if a.s3_tag:
-            k = f"transfer-ncar-2026-11/item2/tables/{a.s3_tag}/{name}"
+            k = f"transfer/week2/tables/{a.s3_tag}/{name}"
             try:
                 c.head_object(Bucket=B, Key=k)
                 raise SystemExit(f"refusing to overwrite s3://{B}/{k}")
@@ -227,7 +227,7 @@ def main() -> None:
     print(f"rows: table {len(table)}, per-bin index {len(index)} (missing per_bin_key: {int(index.per_bin_key.isna().sum())}), "
           f"oct check {len(chk)}, restricted baselines {len(rb)}")
     if len(chk):
-        print("October |diff| > 0.01 dB vs Part 1:")
+        print("October |diff| > 0.01 dB vs Main comparison:")
         print(chk[chk["diff"].abs() > 0.01].to_string())
         print("max |diff|:", chk["diff"].abs().max())
 

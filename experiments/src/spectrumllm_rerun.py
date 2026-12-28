@@ -1,9 +1,9 @@
 """Rerun Time-LLM (BERT backbone) at horizon 192 on ElectroSense to measure and fix its collapse.
 
-``training/ray/spectrumllm_diagnose.py`` found that the BERT runs that "diverged" at K=192 had collapsed to the lookback mean
+The BERT runs that "diverged" at K=192 had collapsed to the lookback mean
 (test MSE equal to the lookback-mean MSE, error spread evenly over windows; not a padding artifact). Whether a run collapsed
 is visible on validation data alone, so the fix can be chosen without touching the test set. This runner trains the
-collaborator's port (``experiments/src/spectrumllm/run_paper_regime.py``, unchanged) for several seeds and learning rates and
+our port (``experiments/src/spectrumllm/run_paper_regime.py``, unchanged) for several seeds and learning rates and
 records, next to the usual metrics, the validation lookback-mean MSE (``val_lookback_mean_mse_std``, train-standardized units,
 same windows and units as ``best_val_mse_std``). A run is flagged ``collapsed`` when its best validation MSE is not at least
 3% below that baseline.
@@ -133,7 +133,7 @@ def main(argv=None) -> None:
     p.add_argument("--timeout", type=int, default=6 * 3600)
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="spectrumllm-bert-reruns")
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

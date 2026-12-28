@@ -41,7 +41,7 @@ PREFIX = "transfer-all-oct2026"
 LOOKBACK = 96
 ROLLED_HORIZONS = (1, 4, 12, 24, 48)
 POWDER_ORIGINS = 625                       # per receiver and band (transfer15)
-CHEAP_DIRECT = ("revinmlp", "patchtst", "patchtst_noinorm", "patchtst_joint", "patchtst_nopatch", "dlinear", "nlinear", "linearar2d",
+CHEAP_DIRECT = ("revinmlp", "patchtst", "patchtst_noinorm", "patchtst_joint", "patchtst_nopatch", "linearar2d",
                 "residuallinearar2d")
 LLM_DIRECT = ("ofa", "ofa_rand", "ofa_scratch", "timellm", "timeran_lp", "moment_lp")
 GPU_FRACTION = {"timellm": 1.0, "ofa": 0.5, "ofa_rand": 0.5, "ofa_scratch": 0.5, "timeran_lp": 0.25, "moment_lp": 0.25}
@@ -181,10 +181,10 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                     base = output_base(args["prefix"], regime, t, rep, label, seed, horizon_tag)
                     client.put_object(Bucket=bucket, Key=f"{base}/summary.json", Body=json.dumps(summary, default=str, indent=1).encode())
                     client.put_object(Bucket=bucket, Key=f"{base}/per_origin.csv", Body=scored["per_origin"].to_csv(index=False).encode())
-                    if args.get("save_arrays"):          # NCAR batch: per-window arrays and per-bin metrics (experiments.src.transfer_cells)
-                        from experiments.src import transfer_cells as ncar_cells
+                    if args.get("save_arrays"):          # per-window arrays and per-bin metrics (experiments.src.transfer_cells)
+                        from experiments.src import transfer_cells
 
-                        ncar_cells.save_cell(client, bucket, base, ncar_cells.matrices(result, rep), ncar_cells.band_frequencies(t["band"]))
+                        transfer_cells.save_cell(client, bucket, base, transfer_cells.matrices(result, rep), transfer_cells.band_frequencies(t["band"]))
                     record["mae"].setdefault(regime, {}).update({str(h): scored["metrics"][str(h)]["mae_db"] for h in horizons})
         record["ok"] = True
         if torch.cuda.is_available():
@@ -322,7 +322,7 @@ def main(argv=None) -> None:
     r.add_argument("--bucket", default=None)
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--code-revision", default=None)
-    r.add_argument("--address", default="auto")
+    r.add_argument("--address", default=None)
     r.add_argument("--repo-root", default=REPO_ROOT)
     r.set_defaults(func=cmd_run)
     args = p.parse_args(argv)

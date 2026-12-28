@@ -4,7 +4,7 @@ The appendix table that validates the reconstruction against the published numbe
 the reproduction README warns that single-seed cells can swing by 20%. This runs the same script with the same default (untuned)
 settings for several seeds: OFA (GPT-2), Time-LLM (GPT-2) and Time-LLM (BERT), spec4 and spec25, a few horizons. Seed 0 is included, so
 its values can be checked against the table's. The reported error is the window-averaged raw MSE (the article's convention); the
-endpoint-only value of the same predictions is stored too. The data come from the durable bucket (no local copy needed).
+endpoint-only value of the same predictions is stored too. The data come from storage (no local copy needed).
 
     python -m experiments.src.es_repro_seeds --arms ofa_gpt2 timellm_gpt2 timellm_bert --seeds 0 1 2 3 4
 """
@@ -83,7 +83,7 @@ def main() -> None:
     parser.add_argument("--skip-done", action="store_true")
     parser.add_argument("--prefix", default="es-repro-seeds")
     parser.add_argument("--bucket", default=None)
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     args = parser.parse_args()
     sys.path.insert(0, args.repo_root)

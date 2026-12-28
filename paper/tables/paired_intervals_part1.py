@@ -1,4 +1,4 @@
-"""Paired blocked-bootstrap intervals for the Part 1 "ties" claims: learned models against the heuristic baselines, per forecast origin.
+"""Paired blocked-bootstrap intervals for the "ties" claims of the main comparison: learned models against the heuristic baselines, per forecast origin.
 
 Inputs (written by ``experiments.src.origin_errors`` unless noted), per core receiver, band and resolution:
   * learned models: ``origin-errors-oct2026/<res>/<band>/<receiver>/direct/<model>/h<h>/seed-N/per_origin.csv`` (direct finals, one checkpoint

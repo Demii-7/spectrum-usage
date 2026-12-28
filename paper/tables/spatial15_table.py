@@ -1,7 +1,7 @@
 """15-minute spatial (4D) results: map sensitivity (S2), held-out receivers (S3), receiver count (S5) and permuted coordinates (S4).
 
 Reads ``spatial15-tuned-oct2026/<band>/<variant>/<model>/seed-N/result.json`` (written by ``experiments.src.spatial15``) and
-``.../permuted/<model>/seed-N/p<perm>/result.json``, from the durable bucket (read only; needs the usual SPECTRUM_S3_* environment).
+``.../permuted/<model>/seed-N/p<perm>/result.json``, from storage (read only; needs the usual SPECTRUM_S3_* environment).
 
 Two kinds of numbers are kept apart and must not be mixed with each other or with the 1D/2D tables:
 

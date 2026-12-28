@@ -205,7 +205,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", nargs="+", default=list(MODELS), choices=list(MODELS))
     parser.add_argument("--bands", nargs="+", default=list(BANDS), choices=list(BANDS))
-    parser.add_argument("--seeds", nargs="+", type=int, help="default: 40 41 42 (itransformer: 42 only)")
+    parser.add_argument("--seeds", nargs="+", type=int, help="default: 40 41 42")
     parser.add_argument("--conditions", nargs="+", default=list(CONDITIONS), choices=list(CONDITIONS))
     parser.add_argument("--horizons", nargs="+", type=int, default=list(HORIZONS))
     parser.add_argument("--regions-only", nargs="+", help="only these region ids (e.g. R3)")
@@ -215,7 +215,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--reverse", action="store_true")
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default=PREFIX)
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 

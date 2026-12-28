@@ -10,6 +10,11 @@ training collapse); the table reports every seed and the count of flagged ones s
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import argparse
 import json
 import math
@@ -43,7 +48,7 @@ def collapsed(values: list[float], factor: float) -> list[bool]:
 
 
 def main() -> None:
-    import boto3
+    from benchmark.storage import spectrum_s3_client
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bucket", default="spectrum")
@@ -52,7 +57,7 @@ def main() -> None:
     parser.add_argument("--seedfix", action="store_true",
                         help="read the seed-fixed TSLib reruns (electrosense-results/seedfix-*) instead of the original runs, whose five seeds are identical")
     args = parser.parse_args()
-    client = boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT_URL"])
+    client = spectrum_s3_client()
 
     def records(prefix):
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=args.bucket, Prefix=prefix):

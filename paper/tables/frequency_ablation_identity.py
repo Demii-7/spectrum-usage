@@ -21,7 +21,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 RECEIVERS = ("humanities", "madsen", "moran", "sagepoint")
-DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear", "linearar2d", "residuallinearar2d")
+DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "linearar2d", "residuallinearar2d")
 
 
 def get(client, key):
@@ -31,7 +31,7 @@ def get(client, key):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix", default="frequency-ablation-2026-11-classes")
-    ap.add_argument("--models", nargs="+", default=["revinmlp", "dlinear", "nlinear", "patchtst", "patchtst_joint", "revinmlp_mix"])
+    ap.add_argument("--models", nargs="+", default=["revinmlp", "patchtst", "patchtst_joint", "revinmlp_mix"])
     ap.add_argument("--bands", nargs="+", default=["600_800", "2400_2600"])
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--out", default="paper/results/frequency_ablation_identity.csv")

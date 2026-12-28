@@ -87,11 +87,11 @@ def block_bootstrap(delta):
 def identity_check(client, model, band, seed, data):
     """Largest and mean absolute difference between the recomputed real-mode per-bin errors (mean over receivers) and the stored rescored per-bin file."""
     diffs = []
-    direct = model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
+    direct = model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint")
     for h in data["horizons"]:
         if direct and h != 48:                     # a direct final is scored on the origins valid for ITS horizon in the stored table; only t+48 shares our origin set
             continue
-        keys = ([f"rescored/per-bin/direct/15min/{band}/2d/{model}/h{h}/seed-{seed}.csv"] if model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
+        keys = ([f"rescored/per-bin/direct/15min/{band}/2d/{model}/h{h}/seed-{seed}.csv"] if model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint")
                 else [f"rescored/per-bin/p15tuned/{band}/2d/{model}/seed-{seed}.csv"])
         try:
             stored = pd.read_csv(io.BytesIO(get(client, keys[0])))

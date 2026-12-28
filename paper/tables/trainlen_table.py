@@ -18,6 +18,11 @@ per-seed paired difference to lp = 0.
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
 import argparse
 import json
 import os
@@ -40,9 +45,9 @@ def s3():
 
         return spectrum_s3_client()
     except Exception:
-        import boto3
+        from benchmark.storage import spectrum_s3_client
 
-        return boto3.client("s3", endpoint_url=os.environ["S3_ENDPOINT_URL"])
+        return spectrum_s3_client()
 
 
 def records(client, bucket: str, prefix: str):

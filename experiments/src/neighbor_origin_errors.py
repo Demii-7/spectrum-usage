@@ -129,7 +129,7 @@ def main() -> None:
     p.add_argument("--direct-prefix", default="direct-tuning")
     p.add_argument("--bucket", default=None)
     p.add_argument("--max-parallel", type=int, default=8)
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args()
     sys.path.insert(0, a.repo_root)

@@ -48,7 +48,7 @@ def rescore_one(spec: dict) -> dict:
     try:
         meta = json.loads(client.get_object(Bucket=bucket, Key=spec["pt_key"] + ".meta.json")["Body"].read())
         config = meta["config"]
-        name = meta.get("pipeline") or next(k for k in config if k in ("revinmlp", "nlinear", "dlinear", "patchtst", 
+        name = meta.get("pipeline") or next(k for k in config if k in ("revinmlp", "patchtst", 
                                                                       "residuallinearar2d", "linearar2d", "ofa"))
         _, stats = ensure_dataset(ds, root, bucket, client)
         config["windowing"]["horizons"] = list(range(1, horizon + 1))
@@ -89,7 +89,7 @@ def main() -> None:
     parser.add_argument("--prefix", default="es-window-rescore")
     parser.add_argument("--max-parallel", type=int, default=16)
     parser.add_argument("--bucket", default=None)
-    parser.add_argument("--address", default="auto")
+    parser.add_argument("--address", default=None)
     parser.add_argument("--repo-root", default=REPO_ROOT)
     args = parser.parse_args()
     sys.path.insert(0, args.repo_root)

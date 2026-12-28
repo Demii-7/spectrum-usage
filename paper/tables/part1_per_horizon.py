@@ -1,4 +1,4 @@
-"""Part 1: per-horizon 15-minute test metrics (MAE, MSE, RMSE, MAPE linear and dBm) for every model family on the October test week
+"""Main comparison: per-horizon 15-minute test metrics (MAE, MSE, RMSE, MAPE linear and dBm) for every model family on the October test week
 (2026-10-27 20:00 to 11-03 20:00 UTC), both bands.
 
 Sources (all on the common range, all test windows): direct finals ``direct-tuning/15min/<band>/<model>/finals/h<h>/seed-N.json``; tuned rolled-out

@@ -39,14 +39,14 @@ from benchmark.paths import REPO_ROOT
 OFFSETS = (-20.0, -10.0, -5.0, 5.0, 10.0, 20.0)
 HORIZONS = (1, 4, 12, 24, 48)
 STRIDE = {"2d": 4, "1d": 8}
-DIRECT_MODELS = ("revinmlp", "patchtst", "patchtst_noinorm", "patchtst_joint", "patchtst_nopatch", "dlinear", "nlinear",
+DIRECT_MODELS = ("revinmlp", "patchtst", "patchtst_noinorm", "patchtst_joint", "patchtst_nopatch", 
                  "linearar2d", "residuallinearar2d", "deepspred2d")
 # Large direct models (isolated libraries, pretrained weights; GPU): the share of a GPU and host memory (GB) a task reserves, as in experiments.src.transfer_all.
 LLM_MODELS = ("ofa", "ofa_rand", "ofa_scratch", "timellm", "timeran_lp", "moment_lp")
 LLM_GPU = {"timellm": 1.0, "ofa": 0.5, "ofa_rand": 0.5, "ofa_scratch": 0.5, "timeran_lp": 0.25, "moment_lp": 0.25}
 LLM_MEMORY_GB = 24.0
 DIRECT_INTRINSIC = {**{m: "full" for m in LLM_MODELS}, "revinmlp": "full", "patchtst": "full", "patchtst_joint": "full", "patchtst_nopatch": "full", "patchtst_noinorm": "none",
-                    "dlinear": "decomposition (moving-average trend)", "nlinear": "last value subtracted", "linearar2d": "none",
+                    "linearar2d": "none",
                     "residuallinearar2d": "partial", 
                     "deepspred2d": "none (encoder-decoder skip connections; inputs clipped at the rendered z range)"}                    # origins are thinned (the response does not need all 625 per receiver)
 
@@ -161,7 +161,7 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="offset-response-oct2026")
     p.add_argument("--code-revision", default=None)
-    p.add_argument("--address", default="auto")
+    p.add_argument("--address", default=None)
     p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

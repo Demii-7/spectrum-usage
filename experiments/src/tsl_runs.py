@@ -280,7 +280,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         p = sub.add_parser(name)
         p.add_argument("--bucket", default=None)
         p.add_argument("--output-prefix", default="electrosense-results")
-        p.add_argument("--address", default="auto")
+        p.add_argument("--address", default=None)
         p.add_argument("--repo-root", default=REPO_ROOT)
     sub.choices["setup"].add_argument("--commit", default=None, help=f"Library commit (default: {PINNED_COMMIT[:10]})")
     run = sub.choices["run"]

@@ -53,7 +53,7 @@ def main() -> None:
     print(counts.to_string())
     print(table.pivot_table(index="band", columns="class", values="bin", aggfunc="count", fill_value=0).to_string())
     odd = table[(table["class"].isin(["P", "N"])) & (table["acf_lag96"] >= P_MIN) & (table["daily_profile_r2"] <= 0.1)]
-    print("P bins with daily_profile_r2 <= 0.1 (slow drift, no daily cycle):", len(odd), "(brief: 61)")
+    print("P bins with daily_profile_r2 <= 0.1 (slow drift, no daily cycle):", len(odd))
 
 
 if __name__ == "__main__":

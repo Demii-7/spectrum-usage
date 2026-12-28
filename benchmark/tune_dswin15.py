@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 from typing import Any
 from benchmark.paths import REPO_ROOT
+from benchmark.search import read_records, run_calls
 
 MODEL, REP, SOURCE = "dswinlstm_i", "4d", "powder15_4d"
 BANDS = ("600_800", "2400_2600")
@@ -115,24 +116,6 @@ def trial_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     return record
 
 
-def run_calls(calls: list, max_parallel: int, address: str, worker_args: dict[str, Any], label: str) -> list:
-    """Run (function, ray options, job) calls with at most ``max_parallel`` in flight (queued tasks fill whatever GPU fractions are free)."""
-    import ray
-
-    ray.init(address=address, ignore_reinit_error=True)
-    queue, pending, results = list(calls), [], []
-    while queue or pending:
-        while queue and len(pending) < max_parallel:
-            fn, opts, job = queue.pop(0)
-            pending.append(ray.remote(**opts)(fn).remote(job, worker_args))
-        done, pending = ray.wait(pending, num_returns=1)
-        row = ray.get(done[0])
-        results.append(row)
-        print(f"[dswin15] {label} {row.get('kind')} {row.get('dataset')} cand={row.get('candidate_id')} ok={row.get('ok')} "
-              f"obj={row.get('objective')} ({row.get('wall_seconds')}s, peak {row.get('peak_gpu_mb')} MB) [{len(queue) + len(pending)} left]", flush=True)
-    return results
-
-
 def ray_options(spec, gpu_fraction: float, memory_gb: float) -> dict[str, Any]:
     resources = dict(spec.resources.as_ray())
     opts = {"num_cpus": resources["cpu"], "num_gpus": gpu_fraction, "max_retries": 1}
@@ -141,12 +124,17 @@ def ray_options(spec, gpu_fraction: float, memory_gb: float) -> dict[str, Any]:
     return opts
 
 
-def read_trials(client, bucket: str, prefix: str) -> list[dict[str, Any]]:
-    out = []
-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/trial-"):
-        for obj in page.get("Contents", []):
-            out.append(json.loads(client.get_object(Bucket=bucket, Key=obj["Key"])["Body"].read()))
-    return out
+def report(row: dict[str, Any], left: int) -> None:
+    print(f"[dswin15] {row.get('kind')} {row.get('dataset')} cand={row.get('candidate_id')} ok={row.get('ok')} obj={row.get('objective')} "
+          f"({row.get('wall_seconds')}s, peak {row.get('peak_gpu_mb')} MB) [{left} left]", flush=True)
+
+
+def run_jobs(calls: list, a: argparse.Namespace, bucket: str) -> list[dict[str, Any]]:
+    import ray
+
+    ray.init(address=a.address, ignore_reinit_error=True)
+    worker_args = {"repo_root": a.repo_root, "bucket": bucket}
+    return run_calls(ray, [(fn, opts, (job, worker_args)) for fn, opts, job in calls], a.max_parallel, report)
 
 
 def cmd_run(a: argparse.Namespace) -> None:
@@ -162,7 +150,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 
     for band in a.bands:
         prefix = group_prefix(a.prefix, band)
-        done = {t.get("candidate_id") for t in read_trials(client, bucket, prefix) if t.get("ok")}
+        done = {t.get("candidate_id") for t in read_records(client, bucket, prefix + "/trial-") if t.get("ok")}
         for index, cand in enumerate(candidates_for(spec, band, a.budget)):
             if a.only_index and index not in a.only_index:
                 continue
@@ -172,7 +160,7 @@ def cmd_run(a: argparse.Namespace) -> None:
             fixed = fixed_from_candidate(cand, inherited, cid, a.epochs)
             calls.append((trial_job, opts, {"band": band, "prefix": prefix, "index": index, "cid": cid, "parameters": cand, "fixed": fixed, "budget": a.budget, "keep_first": a.keep_first}))
     print(f"[dswin15] {len(calls)} trials to run (prefix {a.prefix})", flush=True)
-    run_calls(calls, a.max_parallel, a.address, {"repo_root": a.repo_root, "bucket": bucket}, "search")
+    run_jobs(calls, a, bucket)
 
 
 def cmd_decide(a: argparse.Namespace) -> None:
@@ -180,7 +168,7 @@ def cmd_decide(a: argparse.Namespace) -> None:
 
     from benchmark.registry import get_model_spec
     from benchmark.storage import spectrum_s3_client
-    from benchmark.tune_fixed import final_job, read_records
+    from benchmark.tune_fixed import final_job
 
     client, bucket = spectrum_s3_client(), a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     inherited = json.loads(Path(a.repo_root, INHERITED).read_text())
@@ -189,7 +177,7 @@ def cmd_decide(a: argparse.Namespace) -> None:
     if a.await_trials:
         deadline = time.time() + a.await_timeout_h * 3600
         while True:
-            missing = {band: sorted(set(range(a.budget)) - {t.get("index") for t in read_trials(client, bucket, group_prefix(a.prefix, band)) if t.get("ok")})
+            missing = {band: sorted(set(range(a.budget)) - {t.get("index") for t in read_records(client, bucket, group_prefix(a.prefix, band) + "/trial-") if t.get("ok")})
                        for band in a.bands}
             print(f"[dswin15] waiting for trials, missing indices: {missing}", flush=True)
             if not any(missing.values()) or time.time() > deadline:
@@ -198,7 +186,7 @@ def cmd_decide(a: argparse.Namespace) -> None:
     rows, verdict, final_calls = [], {"improvement_threshold": IMPROVEMENT, "budget": a.budget, "bands": {}}, []
     for band in a.bands:
         prefix = group_prefix(a.prefix, band)
-        trials = [t for t in read_trials(client, bucket, prefix) if t.get("index") is not None and t["index"] < a.budget]   # --budget 8 = the first 8 of the 16 (the draws are sequential)
+        trials = [t for t in read_records(client, bucket, prefix + "/trial-") if t.get("index") is not None and t["index"] < a.budget]   # --budget 8 = the first 8 of the 16 (the draws are sequential)
         base = json.loads(client.get_object(Bucket=bucket, Key=f"{group_prefix(BASELINE_PREFIX, band)}/final/seed-42.json")["Body"].read())
         baseline = float(base["objective"])
         ok = [t for t in trials if t.get("ok") and t.get("objective") == t.get("objective")]
@@ -217,7 +205,7 @@ def cmd_decide(a: argparse.Namespace) -> None:
         verdict["bands"][band] = entry
         if gain >= IMPROVEMENT and not a.no_finals:
             fixed = fixed_from_candidate(win["parameters"], inherited, win["candidate_id"])
-            done = {r["seed"] for r in read_records(client, bucket, group_prefix(a.prefix, band) + "/final")
+            done = {r["seed"] for r in read_records(client, bucket, group_prefix(a.prefix, band) + "/final/")
                     if r.get("ok") and r.get("candidate_id") == win["candidate_id"]}
             for seed in a.final_seeds:
                 if seed not in done:
@@ -231,110 +219,19 @@ def cmd_decide(a: argparse.Namespace) -> None:
     for key, body in ((f"analysis-outputs/dswin_search_trials{suffix}.csv", buffer.getvalue().encode()),
                       (f"analysis-outputs/dswin_search_verdict{suffix}.json", json.dumps(verdict, indent=1, default=str).encode())):
         client.put_object(Bucket=bucket, Key=key, Body=body)
-    merge_verdicts(client, bucket)
     print("[dswin15] verdict " + json.dumps(verdict, default=str)[:1500], flush=True)
     if final_calls:
         print(f"[dswin15] {len(final_calls)} final runs for improving winners", flush=True)
-        results = run_calls(final_calls, a.max_parallel, a.address, {"repo_root": a.repo_root, "bucket": bucket}, "finals")
+        results = run_jobs(final_calls, a, bucket)
         verdict["finals"] = [{"dataset": r.get("dataset"), "seed": r.get("seed"), "ok": r.get("ok"), "objective": r.get("objective"),
                               "mae_t12": r.get("test_mae_db_t12")} for r in results]
         client.put_object(Bucket=bucket, Key=f"analysis-outputs/dswin_search_verdict{suffix}.json", Body=json.dumps(verdict, indent=1, default=str).encode())
-        merge_verdicts(client, bucket)
-    improved = [b for b, e in verdict["bands"].items() if e.get("verdict") == "improves"]
-    if improved and not a.no_chain:
-        score_chain(improved, a, bucket)
-
-
-def merge_verdicts(client, bucket: str) -> None:
-    """analysis-outputs/dswin_search_verdict.json = the per-band verdict files (written by one driver per band) merged."""
-    merged = {"improvement_threshold": IMPROVEMENT, "bands": {}}
-    for band in BANDS:
-        try:
-            part = json.loads(client.get_object(Bucket=bucket, Key=f"analysis-outputs/dswin_search_verdict_{band}.json")["Body"].read())
-        except Exception:
-            continue
-        merged["bands"][band] = part.get("bands", {}).get(band)
-        merged["budget"] = part.get("budget")
-        if part.get("finals"):
-            merged.setdefault("finals", []).extend(part["finals"])
-    client.put_object(Bucket=bucket, Key="analysis-outputs/dswin_search_verdict.json", Body=json.dumps(merged, indent=1, default=str).encode())
-
-
-def score_chain(bands: list[str], a: argparse.Namespace, bucket: str) -> None:
-    """The existing scoring chain for the new finals (receivers, left-out/added, permuted x5, per-origin errors, neighbour ablation), all under NEW prefixes."""
-    import subprocess
-
-    seeds = [str(s) for s in a.final_seeds]
-    common = ["--tuning-prefix", a.prefix]
-    steps = []
-    for band in bands:
-        base = ["python", "-u", "-m", "experiments.src.spatial15", "--tuned", "--experiments", "s2", "--variants", "core4-p2", "--models", MODEL, "--seeds", *seeds,
-                "--prefix", "spatial15-tuned-dswinsearch", "--memory-gb", "12", "--max-parallel", "5", "--gpu-fraction", "0.25", "--skip-done", "--band", band, *common]
-        steps.append(base + ["--eval-only", "--eval-from-tuning"])
-        steps.append(base + ["--permuted", "5"])
-    steps.append(["python", "-u", "-m", "experiments.src.spatial15_origins", "--models", MODEL, "--variants", "core4-p2", "--bands", *bands, "--seeds", *seeds, "--skip-done",
-                  "--memory-gb", "12", "--max-parallel", "5", "--gpu-fraction", "0.25", "--prefix", "spatial15-tuned-dswinsearch",
-                  "--output-prefix", "spatial15-origin-errors-dswinsearch", *common])
-    steps.append(["python", "-u", "-m", "experiments.src.neighbor_ablation", "--models", MODEL, "--bands", *bands, "--seeds", *seeds, "--skip-done", "--gpu-fraction", "0.5",
-                  "--max-parallel", "10", "--prefix", "neighbor-ablation-dswinsearch", *common])
-    for step in steps:
-        print("[dswin15] chain:", " ".join(step), flush=True)
-        code = subprocess.call(step, cwd=a.repo_root)
-        print(f"[dswin15] chain step exit {code}", flush=True)
-
-
-def cmd_bench(a: argparse.Namespace) -> None:
-    """Sharing benchmark: N copies of the inherited candidate (2-3 epochs) concurrently on ONE node's card, N from ``--groups ip:N ...``.
-
-    Each copy gets a 1/N GPU share and is pinned to the node by its custom resource ``node:<ip>``; reports the average epoch time of each copy,
-    so the slowdown caused by sharing a card can be read before the real launch."""
-    import ray
-
-    from benchmark.candidate import candidate_id
-    from benchmark.registry import get_model_spec
-    from benchmark.storage import spectrum_s3_client
-
-    client, bucket = spectrum_s3_client(), a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
-    inherited = json.loads(Path(a.repo_root, INHERITED).read_text())
-    spec = get_model_spec(MODEL, require_executable=True)
-    cand = candidates_for(spec, a.bands[0], 8)[2]                      # candidate 2 = the inherited configuration
-    ray.init(address=a.address, ignore_reinit_error=True)
-    from ray.util.placement_group import placement_group
-    from ray.util.scheduling_strategies import PlacementGroupSchedulingStrategy
-
-    refs = []
-    for group in a.groups:
-        ip, n = group.split(":")           # "ip" is only a label here: a STRICT_PACK placement group puts the N copies on one node that has a free card
-        n = int(n)
-        base = ray_options(spec, 1.0 / n, a.memory_gb)
-        pg = placement_group([{"CPU": base["num_cpus"], "GPU": base["num_gpus"], "memory": base["memory"]}] * n, strategy="STRICT_PACK")
-        ray.get(pg.ready(), timeout=a.pg_timeout)
-        for i in range(n):
-            cid = f"{candidate_id(MODEL, cand)}-bench{n}-{ip}-{i}"
-            job = {"band": a.bands[0], "prefix": group_prefix(a.prefix, a.bands[0]) + f"/n{n}-{ip}", "index": 2, "cid": cid, "parameters": cand,
-                   "fixed": fixed_from_candidate(cand, inherited, cid, a.epochs)}
-            opts = {**base, "scheduling_strategy": PlacementGroupSchedulingStrategy(placement_group=pg, placement_group_bundle_index=i)}
-            refs.append((ip, n, ray.remote(**opts)(trial_job).remote(job, {"repo_root": a.repo_root, "bucket": bucket})))
-    rows = []
-    for ip, n, ref in refs:
-        r = ray.get(ref)
-        costs = r.get("run_costs") or {}
-        rows.append((ip, n, r.get("ok"), costs.get("cost_average_epoch_time_sec"), costs.get("cost_gpu_name"), r.get("wall_seconds"), r.get("peak_gpu_mb"), costs.get("cost_hostname")))
-        print(f"[dswin15-bench] node {ip} n={n} ok={r.get('ok')} epoch_s={costs.get('cost_average_epoch_time_sec')} gpu={costs.get('cost_gpu_name')} "
-              f"host={costs.get('cost_hostname')} wall={r.get('wall_seconds')} peak={r.get('peak_gpu_mb')} err={r.get('error')}", flush=True)
-    import statistics as st
-
-    for group in a.groups:
-        ip, n = group.split(":")
-        v = [r[3] for r in rows if r[0] == ip and r[3]]
-        if v:
-            print(f"[dswin15-bench] SUMMARY node {ip} n={n}: mean epoch {st.mean(v):.1f}s (min {min(v):.1f}, max {max(v):.1f}) -> 50 epochs {st.mean(v) * 50 / 3600:.2f} h", flush=True)
-
+    
 
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
-    for name in ("run", "decide", "all", "bench"):
+    for name in ("run", "decide", "all"):
         s = sub.add_parser(name)
         s.add_argument("--bands", nargs="+", default=list(BANDS), choices=BANDS)
         s.add_argument("--prefix", default=DEFAULT_PREFIX)
@@ -345,21 +242,14 @@ def main(argv=None) -> None:
         s.add_argument("--memory-gb", type=float, default=12.0)
         s.add_argument("--max-parallel", type=int, default=12)
         s.add_argument("--no-finals", action="store_true")
-        s.add_argument("--no-chain", action="store_true", help="skip the scoring chain after the finals")
         s.add_argument("--keep-first", action="store_true", help="run: never overwrite a finished (ok) trial record (hedge copies of trials another driver runs)")
         s.add_argument("--await-trials", action="store_true", help="decide: wait until every candidate index below --budget has an ok record (from any driver)")
         s.add_argument("--await-timeout-h", type=float, default=10.0)
         s.add_argument("--final-seeds", type=int, nargs="+", default=list(FINAL_SEEDS))
         s.add_argument("--bucket", default=None)
-        s.add_argument("--address", default="auto")
+        s.add_argument("--address", default=None)
         s.add_argument("--repo-root", default=REPO_ROOT)
-        s.add_argument("--groups", nargs="+", default=[], help="bench only: label:N pairs (N copies on one card)")
-        s.add_argument("--pg-timeout", type=float, default=900.0, help="bench only: seconds to wait for a node with a free card")
     a = p.parse_args(argv)
-    if a.cmd == "bench":
-        a.epochs = a.epochs or 3
-        a.prefix = a.prefix if a.prefix != DEFAULT_PREFIX else "tuning-dswin-search-bench"
-        return cmd_bench(a)
     if a.cmd in ("run", "all"):
         cmd_run(a)
     if a.cmd in ("decide", "all"):

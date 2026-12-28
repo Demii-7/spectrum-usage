@@ -1,7 +1,7 @@
 """Does model advantage over the simple baseline grow with a band's entropy? (October benchmark; per-bin and per-region)
 
 Joins ``paper/results/october_entropy.csv`` (power-difference entropy of the October training run, ``october_entropy.py``) with
-per-bin TEST errors of the tuned models and the lookback-mean baseline (whole-window mean) from the durable bucket, both resolutions:
+per-bin TEST errors of the tuned models and the lookback-mean baseline (whole-window mean) from storage, both resolutions:
 
 * 1 minute, 600-800: ``oct2026-results/final-eval-v3/main/per-bin`` (round-2 table when a model has one); 2400-2600:
   ``rescored/per-bin/band/2400_2600`` (horizons 1/15/60 minutes);
@@ -37,7 +37,7 @@ HORIZONS = {"1min": {1, 15, 60}, "15min": {4, 12, 24}}
 # Direct finals (one model trained per horizon): every horizon is scored from its OWN checkpoint, so a model's per-bin table set is the union over horizons (and seeds)
 # of ``rescored/per-bin/direct/<res>/<band>/2d/<model>/h<h>/seed-N.csv`` (stride-1 rescoring); where the rescoring does not cover all horizons yet (Time-LLM at 1 minute) the
 # finals' own tables ``direct-tuning/<res>/<band>/<model>/per-bin/h<h>/seed-N.csv`` are used (1-minute test windows thinned 15x).
-DIRECT_MODELS = ("revinmlp", "patchtst", "ofa", "timellm", "nlinear", "dlinear", "deepspred2d", "timeran_lp")
+DIRECT_MODELS = ("revinmlp", "patchtst", "ofa", "timellm", "deepspred2d", "timeran_lp")
 # Collapsed finals left out, as in the per-horizon tables (seed MSE above 1.5x the cell median): 3D-SwinSTB, 15 minutes, 2400-2600, seed 43 at 3 h and 6 h.
 EXCLUDED = ("direct-tuning/15min/2400_2600/deepspred2d/per-bin/h12/seed-43.csv", "direct-tuning/15min/2400_2600/deepspred2d/per-bin/h24/seed-43.csv")
 

@@ -192,14 +192,7 @@ def evaluation_parameters(
     horizons = sorted(set(horizons))
     max_horizon = max(horizons)
 
-    try:
-        lookback = int(
-            model_cfg["input_sequence_length"]
-        )
-    except KeyError:
-        lookback = int(
-            model.input_sequence_length
-        )
+    lookback = int(model_cfg["input_sequence_length"])
 
     prediction_horizon = int(
         model_cfg["prediction_horizon"]
