@@ -27,26 +27,25 @@ STYLE = {
     "2d linearar2d": ("#004C7A", "LinearAR 2D"), "2d residuallinearar2d": ("#9AD0F0", "Residual LinearAR 2D"),
     "1d vanillalstm1d": ("#D55E00", "LSTM 1D"), "1d residualvanillalstm": ("#F0A060", "Residual LSTM 1D"),
     "2d vanillalstm": ("#8A3B00", "LSTM 2D"), "2d residualvanillalstm": ("#E69F00", "Residual LSTM 2D"),
-    "2d lstmattn": ("#B34A00", "LSTMAttn 2D"), "2d temporalconvnet": ("#009E73", "TCN"), "2d autoformer_csa": ("#CC79A7", "Autoformer-CSA"),
+    "2d lstmattn": ("#B34A00", "LSTMAttn 2D"), "2d temporalconvnet": ("#009E73", "TCN"), "2d autoformer_csa": ("#CC79A7", "Autoformer-CSA"), "tsslcd (tuned)": ("#A6761D", "TSS-LCD"),
     # direct models (one model per horizon)
     "direct revinmlp": ("#6A3D9A", "RevIN-MLP"), "direct patchtst": ("#9E7BC2", "PatchTST"), "direct nlinear": ("#4D4D4D", "NLinear"),
-    "direct dlinear": ("#8C8C8C", "DLinear"), "direct ofa": ("#7A0177", "OFA (GPT-2)"), "direct timellm": ("#C51B8A", "Time-LLM (GPT-2)"),
+    "direct dlinear": ("#8C8C8C", "DLinear"), "direct ofa": ("#7A0177", "OFA (GPT-2)"), "direct timellm": ("#C51B8A", "Time-LLM (GPT-2)"), "direct timeran_lp": ("#E7298A", "TimeRAN"),
     "direct deepspred2d": ("#B8860B", "3D-SwinSTB"),
 }
 TIERS = ["Low", "Middle", "High"]
 BANDS = {"600_800": "600–800 MHz", "2400_2600": "2400–2600 MHz"}
 RES = {"1min": "1 minute", "15min": "15 minutes"}
-MID_GRAY = np.array([0.72, 0.72, 0.72])
-YLIM = {"1min": (-0.85, 0.55), "15min": (-0.85, 0.55)}  # common range, so that panels are comparable
+MID_GRAY = np.array([0.55, 0.55, 0.55])
+YLIM = {"1min": (-0.6, 0.7), "15min": (-0.6, 0.7)}  # common range, so that panels are comparable
 
 
 def shade(rel: float) -> tuple[float, float, float]:
     """Gray (no difference) to blue (lower error) or red (higher error), saturating at +-30%.
 
-    The saturated ends are the tables' 52% blue/red; the midpoint is gray instead of white so that short bars stay visible."""
+    The saturated ends are deep blue/red (darker than the tables' tints, for thin bars); the midpoint is gray instead of white so that short bars stay visible."""
     p = min(abs(rel) / 0.30, 1.0)
-    pure = np.array([0.0, 0.0, 1.0]) if rel < 0 else np.array([1.0, 0.0, 0.0])
-    end = 0.48 * np.ones(3) + 0.52 * pure
+    end = np.array([0.13, 0.33, 0.75]) if rel < 0 else np.array([0.80, 0.15, 0.13])   # deep blue / red, darker than the tables' tints
     return tuple((1 - p) * MID_GRAY + p * end)
 
 
@@ -70,7 +69,7 @@ def main() -> None:
             # best improvement (most negative gap) first; colour = relative difference from the lookback median, as in the tables
             pairs = sorted((x.loc[m, f"gap_db_tier{t + 1}"], x.loc[m, f"adv_tier{t + 1}"]) for m in models)
             for i, (v, rel) in enumerate(pairs):
-                ax.bar(t + (i - (len(models) - 1) / 2) * bw, v, bw, color=shade(rel), edgecolor="white", linewidth=0.3)
+                ax.bar(t + (i - (len(models) - 1) / 2) * bw, v, 0.8 * bw, color=shade(rel), edgecolor="none", linewidth=0)
         ax.axhline(0, color="#202124", linewidth=0.8)
         ax.set_xticks(range(3), TIERS, fontsize=fs - 1)
         ax.set_ylim(*YLIM[res])

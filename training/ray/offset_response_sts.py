@@ -195,7 +195,7 @@ def main(argv=None) -> None:
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--bands", nargs="+", default=["600_800", "2400_2600"], choices=["600_800", "2400_2600"])
-    p.add_argument("--models", nargs="+", default=[MODEL], choices=["stsprednet", "residualconvlstm", "dswinlstm_i"])
+    p.add_argument("--models", nargs="+", default=[MODEL], choices=["stsprednet", "residualconvlstm", "dswinlstm_i", "linearar4d", "residuallinearar4d"])
     p.add_argument("--layout", default="sts", choices=["sts", "model-first"],
                    help="sts: <prefix>/<band>/<receiver>/4d/<model>/seed-N (the STS-PredNet test); model-first: <prefix>/<model>/<band>/<receiver>/seed-N")
     p.add_argument("--discover-seeds", action="store_true", help="only seeds whose tuning-final weights exist in the bucket (a rerun picks up new seeds)")

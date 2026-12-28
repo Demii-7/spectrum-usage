@@ -36,7 +36,7 @@ def main() -> None:
         for label, keys in sorted(E.model_tables(client, resolution, band).items()):
             try:
                 _, hs = E.per_bin_error(client, E.probe_keys(label, keys), None)
-                common = hs & base_h
+                common = hs & base_h & E.HORIZONS[resolution]
                 if not common:
                     continue
                 err, _ = E.per_bin_error(client, keys, common)

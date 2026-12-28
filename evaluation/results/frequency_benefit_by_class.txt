@@ -1,16 +1,22 @@
-356 rows
-   band     cross_bin_model per_bin_model target_class  mae_cross_bin  mae_per_bin  diff  ci_low  ci_high  n_seeds
-600_800        revinmlp_mix      revinmlp            P          0.792        0.779 0.013  -0.008    0.034        1
-600_800        revinmlp_mix      revinmlp            N          1.060        1.055 0.005  -0.017    0.024        1
-600_800      patchtst_joint      patchtst            P          0.895        0.792 0.103   0.064    0.134        1
-600_800      patchtst_joint      patchtst            N          1.135        1.049 0.086   0.051    0.111        1
-600_800         vanillalstm      revinmlp            P          1.176        0.779 0.397   0.298    0.491        1
-600_800         vanillalstm      revinmlp            N          1.362        1.055 0.307   0.237    0.367        1
-600_800 residualvanillalstm      revinmlp            P          1.193        0.779 0.414   0.345    0.503        1
-600_800 residualvanillalstm      revinmlp            N          1.604        1.055 0.549   0.450    0.660        1
-600_800            lstmattn      revinmlp            P          1.194        0.779 0.415   0.344    0.487        1
-600_800            lstmattn      revinmlp            N          1.717        1.055 0.662   0.421    0.963        1
-600_800      autoformer_csa      revinmlp            P          1.450        0.779 0.671   0.488    0.742        1
-600_800      autoformer_csa      revinmlp            N          1.476        1.055 0.421   0.325    0.467        1
-600_800        itransformer      revinmlp            P          0.817        0.779 0.038   0.003    0.062        1
-600_800        itransformer      revinmlp            N          1.059        1.055 0.004  -0.036    0.024        1
+506 rows
+     band     cross_bin_model per_bin_model target_class  mae_cross_bin  mae_per_bin   diff  ci_low  ci_high  n_seeds
+  600_800        revinmlp_mix      revinmlp            P          0.792        0.780  0.012  -0.005    0.025        5
+  600_800        revinmlp_mix      revinmlp            N          1.054        1.056 -0.001  -0.021    0.016        5
+  600_800      patchtst_joint      patchtst            P          0.904        0.801  0.103   0.076    0.128        5
+  600_800      patchtst_joint      patchtst            N          1.142        1.057  0.085   0.041    0.110        5
+  600_800         vanillalstm      revinmlp            P          1.111        0.780  0.332   0.222    0.433        5
+  600_800         vanillalstm      revinmlp            N          1.317        1.056  0.262   0.210    0.307        5
+  600_800 residualvanillalstm      revinmlp            P          1.243        0.780  0.463   0.387    0.564        5
+  600_800 residualvanillalstm      revinmlp            N          1.652        1.056  0.596   0.512    0.719        5
+  600_800            lstmattn      revinmlp            P          1.162        0.780  0.383   0.306    0.464        5
+  600_800            lstmattn      revinmlp            N          1.503        1.056  0.447   0.341    0.567        5
+  600_800      autoformer_csa      revinmlp            P          1.450        0.779  0.671   0.488    0.742        1
+  600_800      autoformer_csa      revinmlp            N          1.476        1.055  0.421   0.325    0.467        1
+  600_800        itransformer      revinmlp            P          0.819        0.780  0.040   0.001    0.054        5
+  600_800        itransformer      revinmlp            N          1.060        1.056  0.005  -0.028    0.018        5
+2400_2600        revinmlp_mix      revinmlp            P          1.131        1.144 -0.012  -0.021    0.005        5
+2400_2600      patchtst_joint      patchtst            P          1.238        1.168  0.070  -0.001    0.123        5
+2400_2600         vanillalstm      revinmlp            P          1.863        1.144  0.719   0.588    0.801        5
+2400_2600 residualvanillalstm      revinmlp            P          2.163        1.144  1.020   0.837    1.128        5
+2400_2600            lstmattn      revinmlp            P          1.909        1.144  0.765   0.651    0.869        5
+2400_2600        itransformer      revinmlp            P          1.213        1.144  0.069   0.008    0.103        5

@@ -1,6 +1,21 @@
 {
  "rule": "run only if the search winner beats the inherited validation objective by >= 0.03 and is not the inherited anchor",
- "bands": {},
- "final": false,
- "updated": "2026-11-13 01:00:17"
+ "bands": {
+  "2400_2600": {
+   "decision": "skip",
+   "reason": "the winner is the inherited configuration (candidate 2); improvement +0.000",
+   "improvement": 0.0,
+   "winner": "dswinlstm_i-b966be3cb7471808"
+  },
+  "600_800": {
+   "decision": "run",
+   "reason": "winner dswinlstm_i-67dd9eb6448abfec improves the inherited validation objective by 0.089 (>= 0.03)",
+   "improvement": 0.08873590601850526,
+   "winner": "dswinlstm_i-67dd9eb6448abfec",
+   "job": "claude-uc-dswin-tuned-p4krige-600-1",
+   "configuration": "tuned15:dswinlstm_i-67dd9eb6448abfec"
+  }
+ },
+ "final": true,
+ "updated": "2026-11-13 09:30:31"
 }

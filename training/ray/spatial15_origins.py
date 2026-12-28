@@ -177,7 +177,7 @@ def main(argv=None) -> None:
     from training.ray.spatial15 import variants as s2_variants
     from training.ray.storage import spectrum_s3_client
 
-    s2_names = {v["name"] for v in s2_variants(["s2"])}
+    s2_names = {v["name"] for v in s2_variants(["s2", "solo"])}   # solo-<receiver> maps too (they were silently dropped: 39.57)
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
     specs = []

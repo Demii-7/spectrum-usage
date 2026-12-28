@@ -32,6 +32,8 @@ from training.ray.storage import spectrum_s3_client  # noqa: E402
 
 B = "spectrum"
 BASELINE_K = {"1min": 60, "15min": 96}
+# Horizons (in steps) averaged per resolution, as in the paper's per-horizon tables: 1, 15, 60 minutes and 1, 3, 6 hours (12 h left out).
+HORIZONS = {"1min": {1, 15, 60}, "15min": {4, 12, 24}}
 # Direct finals (one model trained per horizon): every horizon is scored from its OWN checkpoint, so a model's per-bin table set is the union over horizons (and seeds)
 # of ``rescored/per-bin/direct/<res>/<band>/2d/<model>/h<h>/seed-N.csv`` (stride-1 rescoring); where the rescoring does not cover all horizons yet (Time-LLM at 1 minute) the
 # finals' own tables ``direct-tuning/<res>/<band>/<model>/per-bin/h<h>/seed-N.csv`` are used (1-minute test windows thinned 15x).
@@ -178,7 +180,7 @@ def main() -> None:
             for label, keys in sorted(tables.items()):
                 try:
                     probe, hs = per_bin_error(client, probe_keys(label, keys), None)
-                    common = hs & base_h
+                    common = hs & base_h & HORIZONS[resolution]
                     if not common:
                         continue
                     err, _ = per_bin_error(client, keys, common)
