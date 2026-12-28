@@ -4,7 +4,7 @@ The batch scores every usable window of a target. The paper's table lists one in
 restricts every stored forecast (``forecasts.npz`` of the model cells and of the item-1 baselines) to target times inside the listed
 interval and recomputes the error. Nothing is re-run; reads ``transfer-ncar-2026-11/cells/`` and ``item1/``, writes a new table only.
 
-    python -m evaluation.analysis.transfer_paper_scope --stamp v1 --workers 32
+    python -m paper.tables.transfer_paper_scope --stamp v1 --workers 32
 
 Output: ``s3://spectrum/transfer-ncar-2026-11/tables/paper-scope/<stamp>/transfer_paper_scope.csv`` (one row per cell and horizon).
 """
@@ -37,9 +37,9 @@ def scope_of(target: str):
 
 
 def main(argv=None) -> None:
-    from evaluation.analysis import ncar_transfer_tables as nt
-    from training.ray.ncar_cells import load_npz, per_bin_table
-    from training.ray.storage import spectrum_s3_client
+    from paper.tables import ncar_transfer_tables as nt
+    from experiments.src.transfer_cells import load_npz, per_bin_table
+    from benchmark.storage import spectrum_s3_client
 
     p = argparse.ArgumentParser()
     p.add_argument("--stamp", required=True)

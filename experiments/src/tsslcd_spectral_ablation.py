@@ -8,7 +8,7 @@ model over all 800 columns (4 receivers x 200 bins), so there is no per-bin loss
   per-column errors; every region's MAE is read off the same run.
 * ``region_only``: a new TSS-LCD trained and scored with every bin outside the region replaced by noise-floor noise at all four receivers
   (a Gaussian at each receiver's noise floor, estimated on the training rows of the plan's noise-floor regions, as in
-  ``training.common.data.apply_2d_spectral_mask``). The mask is applied to the raw dBm values of all partitions BEFORE the min-max scaler is
+  ``benchmark.data.apply_2d_spectral_mask``). The mask is applied to the raw dBm values of all partitions BEFORE the min-max scaler is
   fit (the scaler sees the masked series), to the inputs AND to the targets the model is trained to generate (option (a): the closest
   analogue of the other models' region-only condition; keeping real targets, the ``input_only`` variant, badly degraded RevIN-MLP, CAMPAIGN 39.35).
   The loss still spans all 800 columns (the model has no per-bin loss); only the region's bins are scored, against the raw measurement.
@@ -16,7 +16,7 @@ model over all 800 columns (4 receivers x 200 bins), so there is no per-bin loss
 delta = region_only - full_context (dB; > 0: the other bins help). Records go to ``<prefix>/<band>/full_context/savgol-off/seed-N.json`` and
 ``<prefix>/<band>/region_only/<region>/savgol-off/seed-N.json`` (the layout of ``tsslcd_authors.job``); finished cells are skipped.
 
-    python -m training.ray.tsslcd_spectral_ablation --seeds 42 [--bands 600_800 2400_2600] [--smoke]
+    python -m experiments.src.tsslcd_spectral_ablation --seeds 42 [--bands 600_800 2400_2600] [--smoke]
     # more seeds later (finished cells are skipped): --seeds 40 41 43 44
 """
 
@@ -30,9 +30,10 @@ from pathlib import Path
 from typing import Any
 
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 ROOT = Path(__file__).resolve().parents[2]
-PLANS = {"600_800": "evaluation/analysis/plan_regions_600_800.csv", "2400_2600": "evaluation/analysis/plan_regions_2400_2600.csv"}
+PLANS = {"600_800": "paper/results/plan_regions_600_800.csv", "2400_2600": "paper/results/plan_regions_2400_2600.csv"}
 FULL_BAND_PREFIX = {"600_800": "tsslcd-authors-15min-default", "2400_2600": "tsslcd-authors-15min-default-2400"}
 DEFAULT_PREFIX = "oct2026-spectral-context-15min-tsslcd"
 SAVGOL = "off"
@@ -55,7 +56,7 @@ def done(client, bucket: str, key: str) -> bool:
 
 
 def make_specs(args, client, bucket: str) -> list[dict[str, Any]]:
-    from training.ray.tsslcd_authors import EPOCHS, parse_eval_smooth
+    from benchmark.tsslcd import EPOCHS, parse_eval_smooth
 
     epochs = {"ctx": 2, "fut": 2, "diff": 5} if args.smoke else {"ctx": args.epochs_ctx, "fut": args.epochs_fut, "diff": args.epochs_diff}
     stride = 50 if args.smoke else 1
@@ -98,7 +99,7 @@ def make_specs(args, client, bucket: str) -> list[dict[str, Any]]:
 
 
 def parse_args(argv=None) -> argparse.Namespace:
-    from training.ray.tsslcd_authors import EPOCHS
+    from benchmark.tsslcd import EPOCHS
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--bands", nargs="+", default=["600_800", "2400_2600"], choices=sorted(PLANS))
@@ -115,7 +116,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--device", default=None)
     p.add_argument("--bucket", default=None)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     return p.parse_args(argv)
 
 
@@ -125,8 +126,8 @@ def main(argv=None) -> None:
     sys.path.insert(0, str(ROOT))
     args = parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tsslcd_authors import job
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tsslcd import job
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

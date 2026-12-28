@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bin classes by daily periodicity (fixed before any ablation result is looked at).
 
-Source: evaluation/results/forecastability_oct15_train.csv (October 15-minute TRAINING week; one row per band, receiver, bin).
+Source: paper/results/forecastability_oct15_train.csv (October 15-minute TRAINING week; one row per band, receiver, bin).
 Class per (band, receiver, bin):
   noise   : the bin lies in a plan region with is_noise_floor = true (plan_regions_<band>.csv; region membership by bin centre frequency)
   periodic (P) : not noise and 24-hour autocorrelation acf_lag96 >= 0.6
@@ -9,7 +9,7 @@ Class per (band, receiver, bin):
   middle  : everything else (kept in the file, excluded from P/N contrasts)
 daily_profile_r2 is carried along for a sensitivity check; the thresholds are NOT to be moved after results are seen.
 
-    python evaluation/analysis/bin_periodicity_classes.py [--out evaluation/results/bin_periodicity_classes.csv]
+    python paper/tables/bin_periodicity_classes.py [--out paper/results/bin_periodicity_classes.csv]
 """
 from __future__ import annotations
 

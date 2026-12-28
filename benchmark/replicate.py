@@ -12,12 +12,12 @@ from urllib.parse import urlparse
 import numpy as np
 import yaml
 
-from .config import inject_parameters
-from .optional import require_ray
-from .registry import bundle_token, get_model_spec
-from .robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
-from .storage import MinIOConfig
-from .trainable import TuneReporter, run_integrated_trial
+from benchmark.tuning_config import inject_parameters
+from benchmark.optional import require_ray
+from benchmark.registry import bundle_token, get_model_spec
+from benchmark.robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
+from benchmark.storage import MinIOConfig
+from benchmark.trainable import TuneReporter, run_integrated_trial
 
 
 SEEDS = (40, 41, 42, 43, 44)
@@ -101,7 +101,7 @@ def resolve_winner(search_path: str, model_name: str, filesystem) -> tuple[dict[
 
 
 def _test_metrics(config: dict[str, Any], model_name: str, run_directory: Path) -> dict[str, float]:
-    from training.common.evaluation_integrated import evaluate_one_model
+    from benchmark.evaluate import evaluate_one_model
 
     checkpoint = next((run_directory / "integrated" / "checkpoints").glob("*.pt"), None)
     if checkpoint is None:

@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 from scipy.signal import savgol_filter
 
-from plotting.spectrogram_colormap import ensure_minimum_db_span
+from spectrogram_colormap import ensure_minimum_db_span
 
 
 def smooth_like_tss_lcd(data, window_length=51, polyorder=2):

@@ -1,16 +1,16 @@
 """Per-origin errors of the RevIN-MLP-with-neighbours finals at the four physical receivers (15 minutes, October test week).
 
-The ``revinmlp_nbr`` finals of ``training.ray.tune_direct`` (``neighbor_inputs``: every (receiver, bin) series also sees the same bin at the other
+The ``revinmlp_nbr`` finals of ``benchmark.tune_direct`` (``neighbor_inputs``: every (receiver, bin) series also sees the same bin at the other
 three core receivers) take the four receivers' spectra side by side. This job re-runs the saved finals on the receivers' test files with the weights and
 the training normalization frozen, and writes, per receiver, trained horizon and seed, the per-origin MAE over the 200 bins in exactly the layout of
-``training.ray.origin_errors`` (``time`` = timestamp of the last input row, ``horizon``, ``mae_db``), under
+``experiments.src.origin_errors`` (``time`` = timestamp of the last input row, ``horizon``, ``mae_db``), under
 ``<prefix>/15min/<band>/<receiver>/direct/revinmlp_nbr/h<h>/seed-<s>/per_origin.csv`` (default prefix ``origin-errors-oct2026``), so they pair on the
 origin time with the plain ``revinmlp`` files and with ``map_construction_vs_per_receiver``.
 
 Origins of receiver k = the origins ``origin_errors`` uses for that receiver (``transfer_2d.target_window_starts``); an origin is scored when the
 other receivers have the same timestamps for the whole window and the forecast row (the count of dropped origins is in ``summary.json``).
 
-    python -m training.ray.neighbor_origin_errors --seeds 40 41 42 --skip-done
+    python -m experiments.src.neighbor_origin_errors --seeds 40 41 42 --skip-done
 """
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 CORE = ("humanities", "madsen", "moran", "sagepoint")
 LOOKBACK, STEP = 96, pd.Timedelta(minutes=15)
@@ -36,11 +37,11 @@ def score_one(band: str, horizon: int, seed: int, args: dict) -> dict:
     sys.path.insert(0, root)
     import torch
 
-    from training.common import transfer_2d
-    from training.common.model_factory import build_model
-    from training.ray.origin_errors import load_source
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tune_direct import final_key, group
+    from experiments.src import transfer_2d
+    from benchmark.model_factory import build_model
+    from experiments.src.origin_errors import load_source
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tune_direct import final_key, group
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     base = group(args["direct_prefix"], "15min", band, "revinmlp_nbr")
@@ -129,10 +130,10 @@ def main() -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--max-parallel", type=int, default=8)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args()
     sys.path.insert(0, a.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

@@ -14,7 +14,7 @@ per-seed paired difference (N days minus 7 days).
 Daily branch (``sts-daily-2026-11/lp<k>/``): map MAE by number of previous days in the period branch, per band and horizon, with the
 per-seed paired difference to lp = 0.
 
-    python evaluation/analysis/trainlen_table.py --out-dir evaluation/results [--baselines evaluation/results/baselines_all_horizons.csv]
+    python paper/tables/trainlen_table.py --out-dir paper/results [--baselines paper/results/baselines_all_horizons.csv]
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ HEURISTICS = (("persistence", "per_horizon", "persistence"), ("mean", "full_look
 
 def s3():
     try:
-        from training.ray.storage import spectrum_s3_client
+        from benchmark.storage import spectrum_s3_client
 
         return spectrum_s3_client()
     except Exception:
@@ -203,7 +203,7 @@ def main() -> None:
     parser.add_argument("--bucket", default=os.environ.get("SPECTRUM_S3_BUCKET", "spectrum"))
     parser.add_argument("--trainlen-prefix", default="trainlen-2026-11")
     parser.add_argument("--sts-prefix", default="sts-daily-2026-11")
-    parser.add_argument("--baselines", type=Path, default=Path("evaluation/results/baselines_all_horizons.csv"))
+    parser.add_argument("--baselines", type=Path, default=Path("paper/results/baselines_all_horizons.csv"))
     parser.add_argument("--out-dir", type=Path, required=True)
     args = parser.parse_args()
     client = s3()

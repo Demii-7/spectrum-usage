@@ -8,7 +8,7 @@ outside the receivers' hull). Interpolation stays in dB.
 
 Variogram: exponential with a nugget, ``gamma(0) = 0`` and ``gamma(h) = nugget + sill * (1 - exp(-h / range))`` for ``h > 0`` (practical
 range about ``3 * range``). It is fitted by relative least squares to the empirical semivariogram of the TRAINING-range receiver series
-(``training/ray/fit_variogram.py``), once per band, and frozen in ``evaluation/analysis/kriging_variograms.json`` before any scoring; the
+(``experiments/src/fit_variogram.py``), once per band, and frozen in ``paper/results/kriging_variograms.json`` before any scoring; the
 fitted parameters travel inside the grid configuration (``grid["variogram"]``), so a map cache is keyed on them.
 
 How rough the variogram is: four receivers give 6 pairwise distances and the exponential model has 3 parameters, so the fit has 3

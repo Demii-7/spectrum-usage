@@ -8,7 +8,7 @@ and time steps, enabling long-range spatio-temporal dependencies.
 import torch
 import torch.nn as nn
 
-from sts_convlstm_cell import STSConvLSTMCell
+from benchmark.stsprednet.sts_convlstm_cell import STSConvLSTMCell
 
 
 class PredRNN(nn.Module):

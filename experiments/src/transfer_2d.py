@@ -15,16 +15,16 @@ import numpy as np
 import pandas as pd
 import torch
 
-from training.common.data_sources import load_csv_sources
-from training.common.evaluation_integrated import (
+from benchmark.data_sources import load_csv_sources
+from benchmark.evaluate import (
     calculate_errors_and_export_arrays,
     evaluation_parameters,
 )
-from training.common.forecast_export import export_map_forecasts
-from training.common.forecasting import forecast
-from training.common.model_factory import build_model
-from training.common.preprocessing import SequenceSegment, apply_per_frequency_normalization
-from training.common.windowing import make_window_batch_array, make_window_starts
+from benchmark.forecast_export import export_map_forecasts
+from benchmark.forecasting import forecast
+from benchmark.model_factory import build_model
+from benchmark.preprocessing import SequenceSegment, apply_per_frequency_normalization
+from benchmark.windowing import make_window_batch_array, make_window_starts
 
 ROOT = Path(__file__).resolve().parents[2]
 

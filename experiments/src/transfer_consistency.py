@@ -5,7 +5,7 @@ model lacks it), rescored with the unchanged ``transfer_all.job`` into ``transfe
 on MAE, MSE, RMSE and MAPE (linear). Rolled-out 1D/2D models are compared in regime A (stored by ``transfer15``: ``transfer15-oct2026``) and
 regime C (stored by ``transfer_all``: ``transfer-all-oct2026``). Pass: |MAE difference| <= 1e-3 dB.
 
-    python -m training.ray.ncar_consistency transfer --out-key transfer-ncar-2026-11/step0/consistency_transfer.csv
+    python -m experiments.src.transfer_consistency transfer --out-key transfer-ncar-2026-11/step0/consistency_transfer.csv
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ import json
 import os
 import sys
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-ncar-2026-11/step0/consistency"
 TARGET = {"platform": "powder", "site": "guesthouse", "run": "20261025T1355Z", "band": "600_800", "n_origins": 625}
@@ -46,9 +47,9 @@ def cmd_transfer(a: argparse.Namespace) -> None:
     import pandas as pd
     import ray
 
-    from training.ray import transfer_all as ta
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_all as ta
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     cells = [c for c in CELLS if (not a.models or c[0] in a.models) and (not a.regimes or c[3] in a.regimes)]
@@ -65,7 +66,7 @@ def cmd_transfer(a: argparse.Namespace) -> None:
     shared = {"repo_root": a.repo_root, "bucket": bucket, "prefix": f"{PREFIX}/{source_tag(a)}", "code_revision": a.code_revision or "ncar",
               "threads": 4, "save_arrays": False}
     ray.init(address=a.address, ignore_reinit_error=True)
-    from training.ray.ncar_prep import node_strategy
+    from experiments.src.transfer_prepare import node_strategy
 
     strategy = node_strategy(a.node)
     refs = []
@@ -121,7 +122,7 @@ def main(argv=None) -> None:
     t.add_argument("--memory-gb", type=float, default=24.0, help="Ray memory per cell (the x86 CPU workers advertise 40 GiB each)")
     t.add_argument("--code-revision", default=None)
     t.add_argument("--address", default="auto")
-    t.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    t.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     os.chdir(a.repo_root)

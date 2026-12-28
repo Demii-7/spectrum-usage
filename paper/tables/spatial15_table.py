@@ -1,6 +1,6 @@
 """15-minute spatial (4D) results: map sensitivity (S2), held-out receivers (S3), receiver count (S5) and permuted coordinates (S4).
 
-Reads ``spatial15-tuned-oct2026/<band>/<variant>/<model>/seed-N/result.json`` (written by ``training.ray.spatial15``) and
+Reads ``spatial15-tuned-oct2026/<band>/<variant>/<model>/seed-N/result.json`` (written by ``experiments.src.spatial15``) and
 ``.../permuted/<model>/seed-N/p<perm>/result.json``, from the durable bucket (read only; needs the usual SPECTRUM_S3_* environment).
 
 Two kinds of numbers are kept apart and must not be mixed with each other or with the 1D/2D tables:
@@ -16,10 +16,10 @@ Two kinds of numbers are kept apart and must not be mixed with each other or wit
 Both are the mean over t+4/12/24/48 (15-minute steps) in dB, test week 2026-10-27 20:00 to 11-03 20:00 UTC. Means are over seeds with the
 seed standard deviation; a model's coverage (cells finished of cells expected) is printed first because STS-PredNet variants are still running
 and ResidualConvLSTM has none yet. ``lookbackmean4d`` is parameter-free (one seed, 42). Own-history references for S3 and S5 come from the
-per-receiver 1D/2D tuned models and persistence scored by ``training.ray.transfer15`` (``neighbor_value.py`` helpers): guest house and law 73
+per-receiver 1D/2D tuned models and persistence scored by ``experiments.src.transfer15`` (``neighbor_value.py`` helpers): guest house and law 73
 are frozen transfer (the models were trained on the core four), the core receivers are in distribution.
 
-    python evaluation/analysis/spatial15_table.py [--out evaluation/results/spatial15] [--cache cells.pkl]
+    python paper/tables/spatial15_table.py [--out paper/results/spatial15] [--cache cells.pkl]
 """
 from __future__ import annotations
 
@@ -284,7 +284,7 @@ def show(title: str, table: pd.DataFrame, cols: list[str] | None = None) -> None
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="evaluation/results/spatial15", help="prefix of the result CSVs")
+    parser.add_argument("--out", default="paper/results/spatial15", help="prefix of the result CSVs")
     parser.add_argument("--cache", type=Path, default=None, help="pickle of the downloaded result files (reused if it exists)")
     parser.add_argument("--no-references", action="store_true", help="skip the per-receiver 1D/2D reference lookups")
     parser.add_argument("--prefix", default=None, help="S3 prefix of the cell results (default spatial15-tuned-oct2026/), e.g. spatial15-tuned-dswin-oct2026/")
@@ -292,7 +292,7 @@ def main() -> None:
     if args.prefix:
         global PREFIX
         PREFIX = args.prefix.rstrip("/") + "/"
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     cells, rec = flatten(fill_map_from_tuning_finals(client, fetch(client, args.cache)))

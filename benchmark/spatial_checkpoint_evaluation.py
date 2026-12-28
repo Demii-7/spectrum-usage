@@ -9,8 +9,8 @@ from typing import Any, Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from training.common.data_sources import _read_csv, impute_array
-from training.common.map_builder import _local_xy
+from benchmark.data_sources import _read_csv, impute_array
+from benchmark.maps import _local_xy
 
 
 @dataclass(frozen=True)
@@ -71,7 +71,7 @@ def derive_frozen_grid(
         raise ValueError("grid dimensions and IDW power must be positive")
     order = _permutation(coordinate_permutation, len(lons))
     lons, lats = lons[order], lats[order]
-    from training.common.map_builder import grid_origin
+    from benchmark.maps import grid_origin
 
     origin_lon, origin_lat = grid_origin(lons, lats, {"origin_lon": origin_lon, "origin_lat": origin_lat})
     site_x, site_y = _local_xy(lons, lats, origin_lon, origin_lat)
@@ -117,7 +117,7 @@ def build_idw_maps(
     order = _permutation(coordinate_permutation, len(lons))
     site_x, site_y = _local_xy(lons[order], lats[order], grid.origin_longitude, grid.origin_latitude)
     if grid.method == "kriging":
-        from training.common.kriging import kriging_weights
+        from benchmark.kriging import kriging_weights
 
         weights = kriging_weights(site_x, site_y, grid.x, grid.y, grid.variogram)
     else:
@@ -282,11 +282,10 @@ def select_window_origins(
 
 
 def load_stsprednet_for_forecast(checkpoint_path: Path, device):
-    """The STS-PredNet *training* model (``training/STS-PredNet/stsprednet.py``), rebuilt from the checkpoint's own ``model_config``, wrapped
+    """The STS-PredNet *training* model (``benchmark/stsprednet/network.py``), rebuilt from the checkpoint's own ``model_config``, wrapped
     so the shared forecaster can call it like the other map models: input (B, T, F, H, W), output (B, 1, F, H, W).
 
-    The shared model factory's STS-PredNet class (``models/STSPredNet.py``) is a different implementation with a different state dict, so
-    checkpoints trained with the integrated trainer are loaded here instead. Only the closeness-only configuration (the benchmark's: the
+    Only the closeness-only configuration (the benchmark's: the
     same lookback window as every other model) is supported; period and trend branches need other inputs and raise.
     """
     import sys
@@ -294,10 +293,7 @@ def load_stsprednet_for_forecast(checkpoint_path: Path, device):
     import torch
     import torch.nn as nn
 
-    folder = str(Path(__file__).resolve().parents[1] / "STS-PredNet")
-    if folder not in sys.path:
-        sys.path.insert(0, folder)
-    from stsprednet import STSPredNet
+    from benchmark.stsprednet.network import STSPredNet
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     config = checkpoint["model_config"]
@@ -333,8 +329,8 @@ def infer_frozen_model(
 ) -> np.ndarray:
     """Load a frozen map model and return frequency-last forecasts at requested horizons."""
     import torch
-    from training.common.forecasting import forecast
-    from training.common.model_factory import build_model, load_checkpoint_into_model
+    from benchmark.forecasting import forecast
+    from benchmark.model_factory import build_model, load_checkpoint_into_model
 
     maps = np.asarray(input_maps, dtype=np.float32)
     if maps.ndim != 5 or batch_size <= 0:

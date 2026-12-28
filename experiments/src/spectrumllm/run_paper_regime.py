@@ -204,9 +204,9 @@ def run_one(csv_path, horizon, seed, args, device):
     if args.checkpoint_dir:
         os.makedirs(args.checkpoint_dir, exist_ok=True)
         trainable_names = {n for n, p in model.named_parameters() if p.requires_grad}
-        # Repo checkpoint contract: training/common/train_integrated.py writes
+        # Repo checkpoint contract: benchmark/train.py writes
         # {model_name, model_state_dict, normalization, frequencies, training_results,
-        # pretraining}, and training/common/transfer_2d.py rejects any checkpoint whose
+        # pretraining}, and experiments/src/transfer_2d.py rejects any checkpoint whose
         # "normalization" key is missing. Layout follows CHAMELEON.md:159 --
         # checkpoints/<representation>/<model>/seed-<N>/<chunk_id>_<model>.pt with
         # chunk_id = <site>_<start_mhz>_<end_mhz>_h<horizon>.

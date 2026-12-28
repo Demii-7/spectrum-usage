@@ -5,10 +5,10 @@ Result sets (raw-target MAE, no eval smoothing, mean over seeds 40-44 with seed 
   1 minute  2400-2600 ``tsslcd-authors-full-2400`` (off, causal)
   15 minute 600-800   authors' defaults ``tsslcd-authors-15min-default`` (off, causal), tuned ``tsslcd-authors-15min-tuned`` (off)
   15 minute 2400-2600 ``tsslcd-authors-15min-default-2400`` (off, causal)
-Heuristics from ``evaluation/results/baselines_all_horizons.csv``: lookback mean and median, tuned (window chosen on validation, per horizon)
-and untuned (full lookback window).  Writes ``evaluation/results/tsslcd_all.csv``.
+Heuristics from ``paper/results/baselines_all_horizons.csv``: lookback mean and median, tuned (window chosen on validation, per horizon)
+and untuned (full lookback window).  Writes ``paper/results/tsslcd_all.csv``.
 
-    python evaluation/analysis/tsslcd_table.py
+    python paper/tables/tsslcd_table.py
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 SETS = [("1min", "600_800", "authors defaults", "tsslcd-authors-full", ("off", "centered", "causal")),
         ("1min", "600_800", "tuned winner", "tsslcd-authors-tuned", ("off",)),
@@ -58,8 +58,8 @@ def main() -> None:
         frame = pd.DataFrame([r for rows in pool.map(read, jobs) for r in rows])
     frame["horizon"] = frame["horizon"].astype(str)
     summary = frame.groupby(["resolution", "band", "setting", "savgol", "horizon", "metric"]).value.agg(mean="mean", sd="std", n="count").reset_index()
-    summary.to_csv("evaluation/results/tsslcd_all.csv", index=False)
-    base = pd.read_csv("evaluation/results/baselines_all_horizons.csv")
+    summary.to_csv("paper/results/tsslcd_all.csv", index=False)
+    base = pd.read_csv("paper/results/baselines_all_horizons.csv")
     pd.set_option("display.width", 230)
     for (res, band, metric), g in summary.groupby(["resolution", "band", "metric"]):
         hs = [str(h) for h in HORIZONS[res]] + ["mean"]

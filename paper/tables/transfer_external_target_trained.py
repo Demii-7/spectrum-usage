@@ -1,10 +1,10 @@
-"""Table of the target-trained RevIN-MLP at COSMOS / AERPAW / ARA (records of ``training.ray.transfer_external_target_trained``).
+"""Table of the target-trained RevIN-MLP at COSMOS / AERPAW / ARA (records of ``experiments.src.transfer_external_target_trained``).
 
 Long format like the transfer tables: platform, site, run, band, model, horizon, metric (MAE / MSE / RMSE, dB), mean, sd over seeds, n_seeds,
 n_test_origins, first_test_target_time. Rows for the models ``revinmlp_target_trained``, ``persistence`` and ``lookbackmean`` (the last two on exactly the
 same origins). Also pooled rows (platform = ALL per band). Reads the bucket; run on the cluster (see run_external_target_trained_table.sh).
 
-    python evaluation/analysis/transfer_external_target_trained.py --out evaluation/results/transfer_external_target_trained.csv
+    python paper/tables/transfer_external_target_trained.py --out paper/results/transfer_external_target_trained.csv
 """
 import argparse
 import sys
@@ -29,11 +29,11 @@ def load(client, bucket, prefix):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--out", default="evaluation/results/transfer_external_target_trained.csv")
+    p.add_argument("--out", default="paper/results/transfer_external_target_trained.csv")
     p.add_argument("--bucket", default=os.environ.get("SPECTRUM_S3_BUCKET", "spectrum"))
     p.add_argument("--prefix", default=PREFIX)
     a = p.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     records = load(spectrum_s3_client(), a.bucket, a.prefix)
     out = []

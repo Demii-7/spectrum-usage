@@ -6,7 +6,7 @@ settings for several seeds: OFA (GPT-2), Time-LLM (GPT-2) and Time-LLM (BERT), s
 its values can be checked against the table's. The reported error is the window-averaged raw MSE (the article's convention); the
 endpoint-only value of the same predictions is stored too. The data come from the durable bucket (no local copy needed).
 
-    python -m training.ray.es_repro_seeds --arms ofa_gpt2 timellm_gpt2 timellm_bert --seeds 0 1 2 3 4
+    python -m experiments.src.es_repro_seeds --arms ofa_gpt2 timellm_gpt2 timellm_bert --seeds 0 1 2 3 4
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from benchmark.paths import REPO_ROOT
 
 ARMS = {"ofa_gpt2": ("ofa", "openai-community/gpt2"), "timellm_gpt2": ("timellm", "openai-community/gpt2"),
         "timellm_bert": ("timellm", "google-bert/bert-base-uncased")}
@@ -29,9 +30,9 @@ def run_one(spec: dict) -> dict:
     root = spec["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.ray.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tune_llm_es import DEFAULT_PARAMS, MICRO_BATCH, SCRIPT, flags
+    from benchmark.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
+    from benchmark.storage import spectrum_s3_client
+    from experiments.src.tune_llm_es import DEFAULT_PARAMS, MICRO_BATCH, SCRIPT, flags
 
     use_isolated_libs()
     client, bucket = spectrum_s3_client(), spec["bucket"]
@@ -71,7 +72,7 @@ def run_one(spec: dict) -> dict:
 def main() -> None:
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--arms", nargs="+", default=list(ARMS), choices=list(ARMS))
@@ -83,7 +84,7 @@ def main() -> None:
     parser.add_argument("--prefix", default="es-repro-seeds")
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     args = parser.parse_args()
     sys.path.insert(0, args.repo_root)
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

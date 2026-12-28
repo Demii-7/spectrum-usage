@@ -4,11 +4,11 @@ S=sys.argv[1]
 rows=Path(S+"/sel_rows.tex").read_text()
 head=r'''% Selected hyperparameters, 15-minute task, with training and inference time (2026-11-13; replaces the four-column version with the 1-minute settings and
 % model-configurations-table.tex, which held the search spaces and the 1-minute timings; that file is kept in the repository but is no longer \input).
-% Settings: tuning/{powder15,powder15_4d}/<band>/<rep>/<model>/final/seed-42.json, direct-tuning/15min/<band>/<model>/winners.json, evaluation/results/tsslcd_search_winners.csv.
+% Settings: tuning/{powder15,powder15_4d}/<band>/<rep>/<model>/final/seed-42.json, direct-tuning/15min/<band>/<model>/winners.json, paper/results/tsslcd_search_winners.csv.
 % Train: direct models (2D-D) = median training duration of the finals at t+4/12/24, both bands, seeds 40-44 (cost_training_duration_sec; as in Table pretraining);
-%   TCN, DSwinLSTM: training duration from the weights' sidecar; TSS-LCD: evaluation/results/tsslcd_config_timings.csv (three stages);
+%   TCN, DSwinLSTM: training duration from the weights' sidecar; TSS-LCD: paper/results/tsslcd_config_timings.csv (three stages);
 %   \wall rows: wall time of the final run (training plus test evaluation; no separate training duration was recorded), median over both bands and seeds.
-% Infer: evaluation/results/inference_timing_h100.csv, batch 1, median over the two bands (and horizons for 2D-D), seed 42; newest run that timed the model
+% Infer: paper/results/inference_timing_h100.csv, batch 1, median over the two bands (and horizons for 2D-D), seed 42; newest run that timed the model
 %   (h100three, else final-h100). \cpu: the timed forecast ran on the CPU (peak GPU memory 0). STS-PredNet: its own one-window-at-a-time rollout (48 forward passes), run final-h100 of 2026-11-13.
 % Removed at the user's request: DLinear, NLinear, Residual LinearAR + MLP, the direct Residual LinearAR (2D-D) (not used in the paper); ConvLSTM (no 15-minute run).
 % DSwinLSTM: the configuration of the reported runs (candidate 2 of the 15-minute search of 2026-11-13: the search winner at 2400-2600; at 600-800 candidate 12 had the better validation error

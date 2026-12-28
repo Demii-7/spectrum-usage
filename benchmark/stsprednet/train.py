@@ -13,28 +13,21 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-from stsprednet import STSPredNet  # noqa: E402
-from dataset import (  # noqa: E402
+from benchmark.stsprednet.network import STSPredNet  # noqa: E402
+from benchmark.stsprednet.dataset import (  # noqa: E402
     STSPredNetDataset,
     collate_branch_samples,
     generate_target_indices,
     required_history,
     resolve_branch_config,
 )
-from training.common.config import load_config  # noqa: E402
-from training.common.data_loader import data_loader_kwargs, seed_everything  # noqa: E402
-from training.common.runtime import epoch_log_row, timestamp_utc  # noqa: E402
-from training.common.results import prepare_output_dirs  # noqa: E402
-from training.common.data import chunk_specs, load_chunk  # noqa: E402
-from training.common.windowing import filter_target_rows  # noqa: E402
-from training.common.training_events import TrainingCallback, emit_training_event  # noqa: E402
+from benchmark.config import load_config  # noqa: E402
+from benchmark.data_loader import data_loader_kwargs, seed_everything  # noqa: E402
+from benchmark.runtime import epoch_log_row, timestamp_utc  # noqa: E402
+from benchmark.results import prepare_output_dirs  # noqa: E402
+from benchmark.data import chunk_specs, load_chunk  # noqa: E402
+from benchmark.windowing import filter_target_rows  # noqa: E402
+from benchmark.training_events import TrainingCallback, emit_training_event  # noqa: E402
 
 MODEL_NAME = "stsprednet"
 

@@ -1,4 +1,4 @@
-"""Frozen-input shift tests for 3D-SwinSTB (``deepspred2d``, 15 minutes, 600-800 by default): a thin wrapper of ``training.ray.frequency_ablation_classes``.
+"""Frozen-input shift tests for 3D-SwinSTB (``deepspred2d``, 15 minutes, 600-800 by default): a thin wrapper of ``experiments.src.frequency_ablation_classes``.
 
 3D-SwinSTB renders spectrogram windows into colour frames INSIDE the model (``models/DeepSPredForecaster.py``): the pipeline hands it per-frequency z-scored dB windows
 (statistics of the checkpoint's training split, fixed) and the model maps z to [0, 1] with the checkpoint's own ``z_clip`` (a persistent buffer, restored by
@@ -7,14 +7,14 @@ shifts the raw dB series of the disturbed bins in time BEFORE normalization (24 
 model), so the shift reaches the rendered image exactly as a shift of those columns of the z-scored window would. Conditions default to the four of the paper table:
 all x shift96, all x shift144, P_only x shift144, N_only x shift144 (real is always kept); results under ``frequency-ablation-2026-11-classes-deepspred``.
 
-    python -m training.ray.frequency_ablation_deepspred --seeds 40 41 42 43 44 --skip-done
+    python -m experiments.src.frequency_ablation_deepspred --seeds 40 41 42 43 44 --skip-done
 """
 from __future__ import annotations
 
 import sys
 
-import training.ray.frequency_ablation as fa
-import training.ray.frequency_ablation_classes as fc
+import experiments.src.frequency_ablation as fa
+import experiments.src.frequency_ablation_classes as fc
 
 MODEL = "deepspred2d"
 for module in (fa, fc):

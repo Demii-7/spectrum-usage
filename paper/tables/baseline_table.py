@@ -6,7 +6,7 @@ horizons by the mean validation MAE (``one_parameter``, the convention of a one-
 that parameter are reported. Persistence is the mean over a window of 1. The windows are those of the model tables (the repository's
 own pipeline), so the rows sit next to the learned models'.
 
-    python evaluation/analysis/baseline_table.py --prefix baselines-all-horizons --out evaluation/results/baselines_all_horizons.csv
+    python paper/tables/baseline_table.py --prefix baselines-all-horizons --out paper/results/baselines_all_horizons.csv
 """
 from __future__ import annotations
 

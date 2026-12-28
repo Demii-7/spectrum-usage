@@ -3,7 +3,7 @@
 For each band (600_800, 2400_2600) the four core receivers' 15-minute training run (2026-10-15 14:34 to 10-22 13:13, the files under
 ``data/powder15/<node>/20261015T1434Z/<band>/``) is aligned on common timestamps; the empirical semivariogram
 ``gamma_ij = 0.5 * mean((z_i - z_j)^2)`` is pooled over time and the 200 one-MHz bins, and an exponential model with a nugget is fitted by
-relative least squares (``training.common.kriging.fit_exponential_variogram``).
+relative least squares (``benchmark.kriging.fit_exponential_variogram``).
 
 Which series: the fit is made on the NORMALIZED series (each receiver's per-bin training mean removed and divided by its per-bin training
 standard deviation, i.e. gamma = 1 - correlation of the receivers' time fluctuations), because the raw-dB semivariogram of four receivers
@@ -18,9 +18,9 @@ variance of the core-four map on the six-receiver frame grid (in units of the no
 the mean").
 
 Output: JSON (``--out``, also uploaded to ``kriging/variograms.json`` in the bucket) that is then committed as
-``evaluation/analysis/kriging_variograms.json``; ``training.ray.spatial15`` reads it for the ``core4-krige`` variant.
+``paper/results/kriging_variograms.json``; ``experiments.src.spatial15`` reads it for the ``core4-krige`` variant.
 
-    python -m training.ray.fit_variogram --out /tmp/kriging_variograms.json
+    python -m experiments.src.fit_variogram --out /tmp/kriging_variograms.json
 """
 
 from __future__ import annotations
@@ -33,14 +33,15 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 BLOCK, DRAWS = 96, 200
 
 
 def load_core_series(repo_root: str, band: str):
     """(time, 4 receivers, bins) dB of the core receivers' training run, plus their coordinates and names."""
-    from training.ray.powder15 import CORE_NODES, OUT_NAME, OUT_ROOT, TRAIN_RUN, ensure_powder15
-    from training.ray.spatial15 import SIX
+    from benchmark.powder15 import CORE_NODES, OUT_NAME, OUT_ROOT, TRAIN_RUN, ensure_powder15
+    from experiments.src.spatial15 import SIX
 
     ensure_powder15(band, repo_root, CORE_NODES)
     frames = []
@@ -61,8 +62,8 @@ def load_core_series(repo_root: str, band: str):
 
 
 def grid_points(repo_root: str, grid: dict):
-    from training.common.map_builder import _local_xy
-    from training.ray.spatial15 import GRID_DEFAULT, six_receiver_frame
+    from benchmark.maps import _local_xy
+    from experiments.src.spatial15 import GRID_DEFAULT, six_receiver_frame
 
     frame = six_receiver_frame(repo_root)
     cfg = {**GRID_DEFAULT, **frame, **grid}
@@ -72,7 +73,7 @@ def grid_points(repo_root: str, grid: dict):
 
 
 def fit_band(repo_root: str, band: str, rng: np.random.Generator) -> dict:
-    from training.common.kriging import empirical_semivariogram, fit_exponential_variogram, kriging_weights
+    from benchmark.kriging import empirical_semivariogram, fit_exponential_variogram, kriging_weights
 
     raw_values, names, lons, lats, span = load_core_series(repo_root, band)
     cfg, gx, gy, local_xy = grid_points(repo_root, {})
@@ -128,8 +129,8 @@ def fit_band(repo_root: str, band: str, rng: np.random.Generator) -> dict:
 def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--bands", nargs="+", default=["600_800", "2400_2600"])
-    p.add_argument("--out", default="evaluation/analysis/kriging_variograms.json")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--out", default="paper/results/kriging_variograms.json")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     p.add_argument("--upload-key", default="kriging/variograms.json", help="bucket key to upload to ('' to skip)")
     args = p.parse_args(argv)
     os.chdir(args.repo_root)
@@ -142,7 +143,7 @@ def main(argv=None) -> None:
     Path(args.out).write_text(text)
     print(text, flush=True)
     if args.upload_key:
-        from training.ray.storage import spectrum_s3_client
+        from benchmark.storage import spectrum_s3_client
 
         spectrum_s3_client().put_object(Bucket=os.environ.get("SPECTRUM_S3_BUCKET", "spectrum"), Key=args.upload_key, Body=text.encode())
         print(f"[fit_variogram] uploaded {args.upload_key}", flush=True)

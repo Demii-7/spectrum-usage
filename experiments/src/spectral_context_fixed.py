@@ -6,8 +6,8 @@ Standalone like ``fixed_train``: each model's selected configuration is rebuilt 
 is recorded. ``region_only`` replaces all other bins with noise-floor values; both conditions compute the
 loss over the target region only, so the comparison isolates whether out-of-region bins help.
 
-    python -m training.ray.spectral_context_fixed --models temporalconvnet vanillalstm
-    python -m training.ray.spectral_context_fixed --resolution 15min --output-prefix oct2026-spectral-context-15min
+    python -m experiments.src.spectral_context_fixed --models temporalconvnet vanillalstm
+    python -m experiments.src.spectral_context_fixed --resolution 15min --output-prefix oct2026-spectral-context-15min
 
 ``--resolution 15min`` runs the same ablation on the block-averaged 15-minute POWDER data (lookback 96, horizons 4/12/24/48 steps, the
 one-step models rolled out, as in ``powder15``), with each model's inherited 1-minute 600-800 configuration, over the same regions.
@@ -27,8 +27,9 @@ from typing import Any
 
 import yaml
 
-from .final_eval import DEFAULT_TEST_START, build_eval_config, config_file_for
-from .fixed_train import discover_models
+from benchmark.final_eval import DEFAULT_TEST_START, build_eval_config, config_file_for
+from benchmark.fixed_train import discover_models
+from benchmark.paths import REPO_ROOT
 
 DEFAULT_MODELS = ("vanillalstm", "residualvanillalstm", "lstmattn", "temporalconvnet", "autoformer_csa")
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
@@ -73,10 +74,10 @@ def ablation_entry(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.spectral_context import regional_config, region_metrics_from_forecasts
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from experiments.src.spectral_context import regional_config, region_metrics_from_forecasts
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     model, region = job["model"], job["region"]
@@ -90,7 +91,7 @@ def ablation_entry(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         if job.get("parameters") is not None:
             # the 15-minute-tuned winner: the tuned finals' own path (tune_fixed: base config of the model, the dataset applied, the winner's parameters injected),
             # on the full test week
-            from training.ray.tune_fixed import base_config, prepared
+            from benchmark.tune_fixed import base_config, prepared
 
             config, _ = base_config("powder15", args["band"], model, job["rep"], args["repo_root"], client, bucket)
             config = prepared(config, "powder15", model, job["parameters"], job["seed"])
@@ -108,7 +109,7 @@ def ablation_entry(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             config = build_eval_config(base, model, costs, test_start=args["test_start"], test_end=args["test_end"],
                                        test_stride=args["test_stride"], device=args["device"])
         if args.get("resolution") == "15min" and job.get("parameters") is None:
-            from training.ray.powder15 import HORIZONS, apply_powder15, ensure_powder15, set_lookback_and_horizon
+            from benchmark.powder15 import HORIZONS, apply_powder15, ensure_powder15, set_lookback_and_horizon
 
             ensure_powder15(args["band"], args["repo_root"])
             config = apply_powder15(config, args["band"], args["repo_root"], list(HORIZONS))
@@ -124,7 +125,7 @@ def ablation_entry(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             evaluate_one_model(config, model, eval_dir, checkpoint, skip_plots=True)
             result.update(region_metrics_from_forecasts(config, eval_dir, region))
             if job["condition"] in ("region_only_fullloss", "region_only_remask", "region_only_fullloss_regionsel"):
-                from training.ray.spectral_context import out_of_region_stats
+                from experiments.src.spectral_context import out_of_region_stats
 
                 result.update(out_of_region_stats(config, eval_dir, region))
         try:
@@ -152,9 +153,9 @@ def launch(args: argparse.Namespace) -> None:
     import pandas as pd
     import ray
 
-    from .registry import get_model_spec
-    from .spectral_context import noise_ranges_from_plan, non_noise_regions
-    from .storage import spectrum_s3_client
+    from benchmark.registry import get_model_spec
+    from experiments.src.spectral_context import noise_ranges_from_plan, non_noise_regions
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -222,7 +223,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--models", nargs="+", default=list(DEFAULT_MODELS))
     parser.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS))
     parser.add_argument("--prefixes", nargs="+", default=["checkpoints-oct2026", "checkpoints-oct2026-r2"])
-    parser.add_argument("--regions", type=Path, default=Path("evaluation/analysis/plan_regions_600_800.csv"))
+    parser.add_argument("--regions", type=Path, default=Path("paper/results/plan_regions_600_800.csv"))
     parser.add_argument("--regions-only", nargs="+", help="Only these band ids (e.g. R1 R3)")
     parser.add_argument("--conditions", nargs="+", default=list(CONDITIONS), choices=("full_context", "region_only", "region_only_fullloss", "region_only_remask", "region_only_fullloss_regionsel"),
                         help="conditions to train (default: the original pair); region_only_fullloss = v2 of the rolled-out ablation: noise-floor bins in inputs and targets, loss over all bins")
@@ -244,7 +245,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="oct2026-spectral-context")
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 
 

@@ -1,4 +1,4 @@
-"""Step 0 of the NCAR transfer batch: build the converted 15-minute target files and the large-model runtime on ``ray-ncar-1``.
+"""Step 0 of the NCAR transfer batch: build the converted 15-minute target files and the large-model runtime.
 
 ``convert``  builds, with the existing converters (``transfer_external.convert`` and ``powder15.ensure_powder15``, unchanged), every converted
              15-minute file the transfer batch reads: AERPAW/ARA/COSMOS (``transfer_external_intervals.csv``), the June-July POWDER runs
@@ -6,12 +6,12 @@
              receivers' October runs (the test-run file also holds week 2). Only rows with ``use`` true are built; existing files are reused.
              Every file gets a fingerprint (SHA-256, rows, first/last timestamp, column checksum) so it can be compared with another cluster's copy.
 ``fingerprint``  the same fingerprint for files that already exist (``--paths``), no conversion; runs anywhere with pandas.
-``setup``    installs momentfm (no dependencies) next to the isolated Transformers in ``/workspace/pylibs`` (``tune_direct.setup_timeran_node``),
-             caches GPT-2, BERT and MOMENT-1-small under ``/workspace/hf-cache`` and the TimeRAN checkpoint, removes any duplicate NumPy from
+``setup``    installs momentfm (no dependencies) next to the isolated Transformers in ``work/pylibs`` (``tune_direct.setup_timeran_node``),
+             caches GPT-2, BERT and MOMENT-1-small under ``work/hf-cache`` and the TimeRAN checkpoint, removes any duplicate NumPy from
              ``pylibs``, then checks in a fresh offline process (``HF_HUB_OFFLINE=1``) that every backbone loads from the cache.
 
-    python -m training.ray.ncar_prep convert --output-key transfer-ncar-2026-11/step0/conversions.json
-    python -m training.ray.ncar_prep setup --output-key transfer-ncar-2026-11/step0/setup.json
+    python -m experiments.src.transfer_prepare convert --output-key transfer-ncar-2026-11/step0/conversions.json
+    python -m experiments.src.transfer_prepare setup --output-key transfer-ncar-2026-11/step0/setup.json
 """
 
 from __future__ import annotations
@@ -24,10 +24,11 @@ import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from benchmark.paths import REPO_ROOT, WORK_DIR
 
-INTERVAL_TABLES = {"external": "evaluation/analysis/transfer_external_intervals.csv",
-                   "july": "evaluation/analysis/transfer_july_intervals.csv",
-                   "crossband": "evaluation/analysis/transfer_crossband_intervals.csv"}
+INTERVAL_TABLES = {"external": "paper/results/transfer_external_intervals.csv",
+                   "july": "paper/results/transfer_july_intervals.csv",
+                   "crossband": "paper/results/transfer_crossband_intervals.csv"}
 SIX = ("humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1", "guesthouse-nuc1", "law73-nuc1")
 BACKBONES = ("openai-community/gpt2", "gpt2", "google-bert/bert-base-uncased", "bert-base-uncased")
 
@@ -49,10 +50,10 @@ def fingerprint(path: str | Path) -> dict[str, Any]:
 def convert_one(group: str, target: dict[str, Any], repo_root: str) -> dict[str, Any]:
     os.chdir(repo_root)
     sys.path.insert(0, repo_root)
-    from training.ray import transfer_external as te
+    from experiments.src import transfer_external as te
 
     if group == "crossband":
-        from training.ray import transfer_crossband as tc
+        from experiments.src import transfer_crossband as tc
 
         tc.register_bands()
     row = {"group": group, **{k: target[k] for k in ("platform", "site", "run", "band")}}
@@ -68,7 +69,7 @@ def convert_one(group: str, target: dict[str, Any], repo_root: str) -> dict[str,
 def powder15_one(node: str, band: str, repo_root: str) -> list[dict[str, Any]]:
     os.chdir(repo_root)
     sys.path.insert(0, repo_root)
-    from training.ray.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN, TRAIN_RUN, ensure_powder15
+    from benchmark.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN, TRAIN_RUN, ensure_powder15
 
     ensure_powder15(band, repo_root, (node,))
     rows = []
@@ -80,7 +81,7 @@ def powder15_one(node: str, band: str, repo_root: str) -> list[dict[str, Any]]:
 
 
 def put_json(key: str, payload: Any) -> None:
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     try:
@@ -127,7 +128,7 @@ def offline_check() -> dict[str, Any]:
     """Fresh process, network loads disabled: every backbone and MOMENT-1-small must come from the cache."""
     code = f"""
 import json, sys
-sys.path.insert(0, '/workspace/pylibs')
+sys.path.insert(0, {WORK_DIR + "/pylibs"!r})
 out = {{}}
 from transformers import AutoConfig, AutoModel, AutoTokenizer
 for name in {list(BACKBONES)!r}:
@@ -150,7 +151,7 @@ except Exception as e:
     out['fsspec'] = str(e)
 print('RESULT ' + json.dumps(out))
 """
-    env = {**os.environ, "HF_HOME": "/workspace/hf-cache", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
+    env = {**os.environ, "HF_HOME": f"{WORK_DIR}/hf-cache", "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"}
     proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=1800)
     line = next((l for l in proc.stdout.splitlines() if l.startswith("RESULT ")), None)
     return json.loads(line[7:]) if line else {"error": proc.stderr[-1500:]}
@@ -162,8 +163,8 @@ def setup_on_node(repo_root: str, bucket: str) -> dict[str, Any]:
 
     os.chdir(repo_root)
     sys.path.insert(0, repo_root)
-    from training.ray.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
-    from training.ray.tune_direct import setup_timeran_node
+    from benchmark.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
+    from benchmark.tune_direct import setup_timeran_node
 
     row: dict[str, Any] = {"host": socket.gethostname(), "timeran": setup_timeran_node(bucket)}
     removed = []
@@ -216,7 +217,7 @@ def main(argv=None) -> None:
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("convert", "setup", "fingerprint"):
         s = sub.add_parser(name)
-        s.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        s.add_argument("--repo-root", default=REPO_ROOT)
         s.add_argument("--address", default="auto")
         s.add_argument("--output-key", default=None)
         s.add_argument("--node", default=None, help="pin the setup to this node (IP or hostname substring); default: any node")

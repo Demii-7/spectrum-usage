@@ -1,11 +1,11 @@
 """Frozen zero-shot transfer (stage A) and per-window centering (stage B) of the 15-minute 1D/2D checkpoints to COSMOS, AERPAW and ARA.
 
-Same protocol as ``training.ray.transfer15`` (weights and source normalization frozen, lookback 96 x 15 minutes, endpoint error at
+Same protocol as ``experiments.src.transfer15`` (weights and source normalization frozen, lookback 96 x 15 minutes, endpoint error at
 steps 1, 4, 12, 24, 48, one shared set of origins per target, full 96-step history and 48-step future in one gap-free segment, per-site
 results, identical code for A and B). Same-band transfer only: a 600-800 MHz checkpoint is scored on the 600-800 MHz slice of the target
 and a 2400-2600 MHz checkpoint on the 2400-2600 MHz slice; combined site-and-band transfer is not attempted.
 
-Targets are frozen BEFORE any model is scored (``freeze`` writes ``evaluation/analysis/transfer_external_intervals.csv``; the run reads
+Targets are frozen BEFORE any model is scored (``freeze`` writes ``paper/results/transfer_external_intervals.csv``; the run reads
 that file and never recomputes it):
 * one target per (platform, site, run, band) whose files exist for a band we have checkpoints for (600_800, 2400_2600; 3500_3700 has no
   checkpoint and is skipped);
@@ -25,8 +25,8 @@ with stage A or B, and ``<prefix>/baseline/<platform>/<site>/<run>/<band>/<name>
 (both invariant to window centering). Provenance per record: source and target band, checkpoint key and sha256, source config, target
 raw file and converted file (sha256), frozen interval, preprocessing and imputation share, normalization policy, code revision.
 
-    python -m training.ray.transfer_external freeze          # once, on a node that has data/{cosmos,aerpaw,ara}
-    python -m training.ray.transfer_external run --skip-done
+    python -m experiments.src.transfer_external freeze          # once, on a node that has data/{cosmos,aerpaw,ara}
+    python -m experiments.src.transfer_external run --skip-done
 """
 
 from __future__ import annotations
@@ -45,13 +45,14 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 BANDS = {"600_800": (600.0, 800.0), "2400_2600": (2400.0, 2600.0)}
 PLATFORMS = ("cosmos", "aerpaw", "ara")
 MAX_RAW_GAP = pd.Timedelta(minutes=10)
 STEP = pd.Timedelta(minutes=15)
 LOOKBACK, MAX_HORIZON, MIN_ORIGINS = 96, 48, 96
-INTERVALS_CSV = "evaluation/analysis/transfer_external_intervals.csv"
+INTERVALS_CSV = "paper/results/transfer_external_intervals.csv"
 CONVERTED_ROOT = "data/ext15"
 HORIZONS = (1, 4, 12, 24, 48)
 
@@ -88,7 +89,7 @@ def convert(repo_root: str, target: dict[str, Any], start: pd.Timestamp | None =
 
     Returns the sidecar facts (also written next to the CSV). Reuses an existing converted file and its sidecar.
     """
-    from training.ray.powder15 import block_average_db, fill_gaps
+    from benchmark.powder15 import block_average_db, fill_gaps
 
     out = converted_path(repo_root, target)
     sidecar = out.with_suffix(".json")
@@ -128,7 +129,7 @@ def convert(repo_root: str, target: dict[str, Any], start: pd.Timestamp | None =
 def diagnose(target: dict[str, Any]) -> str:
     """Why a conversion failed: minutes present in the longest raw segment and the share of 15-minute blocks that are valid."""
     try:
-        from training.ray.powder15 import MIN_VALID_FRACTION
+        from benchmark.powder15 import MIN_VALID_FRACTION
 
         header = pd.read_csv(target["raw"], nrows=0).columns
         first_col = next(c for c in header if c != "timestamp_utc")
@@ -184,7 +185,7 @@ def baseline_dir(prefix: str, t: dict[str, Any], name: str) -> str:
 
 
 def task_for(t: dict[str, Any]):
-    from training.common.transfer_2d import TransferTask
+    from experiments.src.transfer_2d import TransferTask
 
     low, high = BANDS[t["band"]]
     return TransferTask(task_id=f"{t['platform']}-{t['site']}-{t['run']}-{t['band']}", evaluation="external site, same band",
@@ -218,8 +219,8 @@ def model_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     entry, t = job["entry"], job["target"]
-    from training.ray import transfer15 as t15
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer15 as t15
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     name, seed = entry["model"], int(entry["seed"])
@@ -230,7 +231,8 @@ def model_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
               "intrinsic_window_normalization": intrinsic}
     started = time.time()
     try:
-        from training.common import transfer_1d, transfer_2d
+        from experiments.src import transfer_1d
+        from experiments.src import transfer_2d
 
         if entry["band"] != t["band"]:
             raise ValueError("combined site-and-band transfer is outside this stage")
@@ -284,14 +286,14 @@ def baseline_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     t = job["target"]
-    from training.ray import transfer15 as t15
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer15 as t15
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record = {"kind": "transfer_external_baseline", "platform": t["platform"], "site": t["site"], "run": t["run"], "target_band": t["band"]}
     started = time.time()
     try:
-        from training.common import transfer_2d
+        from experiments.src import transfer_2d
 
         convert(root, t)
         task = task_for(t)
@@ -334,8 +336,8 @@ def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
     sys.path.insert(0, a.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -392,7 +394,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     f = sub.add_parser("freeze", help="convert every candidate target and write the frozen interval table")
-    f.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    f.add_argument("--repo-root", default=REPO_ROOT)
     f.add_argument("--out", default=INTERVALS_CSV)
     f.set_defaults(func=cmd_freeze)
     r = sub.add_parser("run", help="score every checkpoint on every frozen target (stages A and B) plus the baselines")
@@ -410,7 +412,7 @@ def main(argv=None) -> None:
     r.add_argument("--prefix", default="transfer15-external-oct2026")
     r.add_argument("--code-revision", default=None)
     r.add_argument("--address", default="auto")
-    r.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    r.add_argument("--repo-root", default=REPO_ROOT)
     r.set_defaults(func=cmd_run)
     args = p.parse_args(argv)
     args.func(args)

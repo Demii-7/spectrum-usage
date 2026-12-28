@@ -7,10 +7,10 @@ from pathlib import Path
 import sys
 from typing import Any, Callable, Mapping
 
-from .candidate import candidate_id
-from .config import inject_parameters
-from .optional import require_ray
-from .registry import FALLBACK_OBJECTIVE, PRIMARY_OBJECTIVE
+from benchmark.candidate import candidate_id
+from benchmark.tuning_config import inject_parameters
+from benchmark.optional import require_ray
+from benchmark.registry import FALLBACK_OBJECTIVE, PRIMARY_OBJECTIVE
 
 
 ReportFunction = Callable[..., None]
@@ -154,7 +154,7 @@ def run_integrated_trial(
         adapter(event)
 
     if trainer is None:
-        from training.common.train_integrated import train_one_model
+        from benchmark.train import train_one_model
 
         trainer = train_one_model
     trainer(config, model_name, run_directory, callback=callback)
@@ -162,7 +162,7 @@ def run_integrated_trial(
     checkpoints = sorted((run_directory / "checkpoints").glob("*.pt"))
     if not checkpoints:
         raise RuntimeError("Integrated training produced no .pt checkpoint")
-    from training.common.run_costs import read_run_costs
+    from benchmark.run_costs import read_run_costs
 
     adapter.run_costs = read_run_costs(run_directory)
     adapter.complete(checkpoint_factory(run_directory))
@@ -193,7 +193,7 @@ def run_non_asha_subprocess(
     import subprocess
 
     subprocess.run(
-        [python, "-m", "training.common.train_integrated", "--config", str(config_path),
+        [python, "-m", "benchmark.train", "--config", str(config_path),
          "--output-dir", str(output_directory)],
         check=True,
     )

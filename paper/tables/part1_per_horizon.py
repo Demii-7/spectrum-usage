@@ -4,7 +4,7 @@
 Sources (all on the common range, all test windows): direct finals ``direct-tuning/15min/<band>/<model>/finals/h<h>/seed-N.json``; tuned rolled-out
 1D/2D models ``rescored/p15tuned/...`` (t+4..t+48) and ``rescored-h1/p15tuned/...`` (t+1); heuristics from ``baselines_all_horizons.csv`` (tuned per
 horizon on validation, and untuned full 96-step window); TSS-LCD from ``tsslcd_all.csv``. Mean over seeds and seed sd.
-Writes ``evaluation/results/part1_per_horizon_15min.csv`` (long: band, family, model, horizon, metric, mean, sd, n) and prints MAE and MSE.
+Writes ``paper/results/part1_per_horizon_15min.csv`` (long: band, family, model, horizon, metric, mean, sd, n) and prints MAE and MSE.
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ def collect() -> pd.DataFrame:
             if d.get("ok"):
                 for h in hs:
                     rows += record_rows(d, h, {"family": "rolled-out", "band": d["band"], "model": f"{d['model']} ({d['rep']})", "seed": int(d["seed"])})
-    base = pd.read_csv("evaluation/results/baselines_all_horizons.csv")
+    base = pd.read_csv("paper/results/baselines_all_horizons.csv")
     base = base[(base.resolution == "15min") & base.selection.isin(["per_horizon", "full_lookback"])]
 
     def make(r):
@@ -35,7 +35,7 @@ def collect() -> pd.DataFrame:
             return {"family": "heuristic (untuned)", "band": r.band, "model": f"{r.family} (full lookback, 96)"}
         return {"family": "heuristic", "band": r.band, "model": r.family + (" (tuned)" if r.family in ("mean", "median") else "")}
     rows += baseline_rows(base, make)
-    ts = pd.read_csv("evaluation/results/tsslcd_all.csv")
+    ts = pd.read_csv("paper/results/tsslcd_all.csv")
     ts = ts[(ts.resolution == "15min") & ts.horizon.isin([str(h) for h in HORIZONS])]
     for r in ts.itertuples():
         rows.append({"family": "TSS-LCD", "band": r.band, "model": f"tsslcd ({r.setting}, savgol {r.savgol})", "horizon": int(r.horizon), "metric": r.metric,
@@ -45,7 +45,7 @@ def collect() -> pd.DataFrame:
 
 def main() -> None:
     s = summarize(collect(), ["band", "family", "model"])
-    s.to_csv("evaluation/results/part1_per_horizon_15min.csv", index=False)
+    s.to_csv("paper/results/part1_per_horizon_15min.csv", index=False)
     print_tables(s, ("600_800", "2400_2600"), HORIZONS, ["family", "model"], title="15-minute")
 
 

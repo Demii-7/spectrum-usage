@@ -2,15 +2,15 @@
 
 Table "Transferability and generalization evaluation sets", row "Separate collection": the two June-July runs (collection start 2026-06-28
 04:37 UTC, running to 07-03 about 02:50; and 2026-07-03 18:39 to 07-06 about 09:50) at the receivers humanities, madsen, moran, sagepoint,
-guesthouse, cpg and ebc, in 600-800 and 2400-2600 MHz, same-band transfer, identical protocol to ``training.ray.transfer_external`` (which this
+guesthouse, cpg and ebc, in 600-800 and 2400-2600 MHz, same-band transfer, identical protocol to ``experiments.src.transfer_external`` (which this
 module reuses unchanged: target freezing and conversion, the stage A/B jobs, the persistence and lookback-mean baselines).
 
 Differences from the external-site runs: the platform is ``powder``, a target is one (receiver, run, band) file, and the frozen table is
-``evaluation/analysis/transfer_july_intervals.csv``; results go under ``transfer15-july-2026/``. The two runs are separated by a gap of about 16 h
+``paper/results/transfer_july_intervals.csv``; results go under ``transfer15-july-2026/``. The two runs are separated by a gap of about 16 h
 (07-03 03:00 to 18:39), so they stay two targets per receiver and band (they are never merged). Nothing in the selection looks at model performance.
 
-    python -m training.ray.transfer_july freeze
-    python -m training.ray.transfer_july run --skip-done
+    python -m experiments.src.transfer_july freeze
+    python -m experiments.src.transfer_july run --skip-done
 """
 
 from __future__ import annotations
@@ -19,15 +19,16 @@ import argparse
 import glob
 import sys
 from pathlib import Path
+from benchmark.paths import REPO_ROOT
 
-INTERVALS_CSV = "evaluation/analysis/transfer_july_intervals.csv"
+INTERVALS_CSV = "paper/results/transfer_july_intervals.csv"
 PREFIX = "transfer15-july-2026"
 NODES = ("humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1", "guesthouse-nuc1", "cpg-nuc1", "ebc-nuc1")
 RUN_DAYS = ("20260628", "20260703")                 # run directories that start on these days (the exact minute differs per receiver)
 
 
 def raw_files(repo_root: str) -> list[dict]:
-    from training.ray import transfer_external as te
+    from experiments.src import transfer_external as te
 
     found = []
     for node in NODES:
@@ -43,7 +44,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     f = sub.add_parser("freeze", help="convert every target and write the frozen interval table")
-    f.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    f.add_argument("--repo-root", default=REPO_ROOT)
     f.add_argument("--out", default=INTERVALS_CSV)
     r = sub.add_parser("run", help="score every checkpoint on every frozen target (stages A and B) plus the baselines")
     r.add_argument("--bands", nargs="+", default=["600_800", "2400_2600"])
@@ -60,10 +61,10 @@ def main(argv=None) -> None:
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--code-revision", default=None)
     r.add_argument("--address", default="auto")
-    r.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    r.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray import transfer_external as te
+    from experiments.src import transfer_external as te
 
     if args.command == "freeze":
         te.raw_files = raw_files                    # the same freeze(), applied to the June-July POWDER files

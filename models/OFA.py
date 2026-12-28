@@ -24,7 +24,7 @@ from __future__ import annotations
 import torch
 import torch.nn as nn
 
-try:  # package import, as training/common/model_factory.py does it
+try:  # package import, as benchmark/model_factory.py does it
     from models.SpectrumLLM import PatchTokenizer, RevIN
 except ImportError:  # models/ placed directly on sys.path (repro scripts)
     from SpectrumLLM import PatchTokenizer, RevIN

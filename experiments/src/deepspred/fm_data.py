@@ -266,7 +266,7 @@ def chronological_split(frames, meta=None):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Alternative renderings via the probe's renderer (training/DeepSPred/probe/rendering_probe.py), selected by a spec string:
+# Alternative renderings via the probe's renderer (experiments/src/deepspred/rendering_probe.py), selected by a spec string:
 #   rect126          rectangular window, hop 126, 256 rows, no padding
 #   rect127c~12      torch.stft defaults: rectangular, hop 127, center=True reflect padding, dB floor 1e-12
 #   tukey224@54-218  Tukey(0.25), hop 224 (144 rows -> 256, bilinear), frequency bins 54..217 -> 256 columns (bilinear)

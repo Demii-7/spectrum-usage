@@ -5,7 +5,7 @@ endpoint step t+H. For a direct model trained for horizon H, the window-averaged
 MSE, so each saved checkpoint is evaluated with horizons 1..H (no retraining) and the per-step values are averaged. The endpoint value
 of the same evaluation (step H) is compared with the number recorded when the final was trained, as a consistency check.
 
-    python -m training.ray.es_window_rescore --models revinmlp
+    python -m experiments.src.es_window_rescore --models revinmlp
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from benchmark.paths import REPO_ROOT
 
 KEY = re.compile(r"direct-tuning/electrosense/(?P<ds>spec\d+)/(?P<model>[a-z_0-9]+)/weights/h(?P<h>\d+)/seed-(?P<seed>\d+)/[^/]+\.pt$")
 
@@ -36,9 +37,9 @@ def rescore_one(spec: dict) -> dict:
     sys.path.insert(0, root)
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray.electrosense import ensure_dataset, standardized_from_per_frequency
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from experiments.src.electrosense import ensure_dataset, standardized_from_per_frequency
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), spec["bucket"]
     ds, model, horizon, seed = spec["ds"], spec["model"], int(spec["h"]), int(spec["seed"])
@@ -47,7 +48,7 @@ def rescore_one(spec: dict) -> dict:
     try:
         meta = json.loads(client.get_object(Bucket=bucket, Key=spec["pt_key"] + ".meta.json")["Body"].read())
         config = meta["config"]
-        name = meta.get("pipeline") or next(k for k in config if k in ("revinmlp", "nlinear", "dlinear", "patchtst", "residualnonlinear2d",
+        name = meta.get("pipeline") or next(k for k in config if k in ("revinmlp", "nlinear", "dlinear", "patchtst", 
                                                                       "residuallinearar2d", "linearar2d", "ofa"))
         _, stats = ensure_dataset(ds, root, bucket, client)
         config["windowing"]["horizons"] = list(range(1, horizon + 1))
@@ -80,7 +81,7 @@ def rescore_one(spec: dict) -> dict:
 def main() -> None:
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--models", nargs="+", default=["revinmlp"])
@@ -89,7 +90,7 @@ def main() -> None:
     parser.add_argument("--max-parallel", type=int, default=16)
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     args = parser.parse_args()
     sys.path.insert(0, args.repo_root)
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

@@ -6,10 +6,10 @@ A *cell* is one (model, seed, condition, target). Besides the existing ``summary
                      origin + 15 min x h), ``pred_h{h}`` and ``target_h{h}`` (N, F) float32 dBm, rows sorted by origin, columns = bin index;
   ``per_bin.csv``    per (horizon, bin): n_windows, mae_db, mse_db2, rmse_db, mape_linear_pct, mape_dbm_pct, bias_db,
                      mae_after_per_bin_offset, rmse_after_per_bin_offset (error minus its mean over windows; the definition of
-                     ``evaluation/analysis/loo_level_decomposition.py``), share_removed = 1 - mae_after / mae.
+                     ``paper/tables/loo_level_decomposition.py``), share_removed = 1 - mae_after / mae.
 Every derived table (receiver/group means, restricted windows, level split) is computed from these arrays, so a cell is scored once.
 
-Metric definitions are the scoring code's (``training.ray.transfer15.score_horizon`` and ``evaluation_integrated._percentage_error_arrays``):
+Metric definitions are the scoring code's (``experiments.src.transfer15.score_horizon`` and ``evaluation_integrated._percentage_error_arrays``):
 MAE/MSE/RMSE of the dB error; MAPE linear = |10^(e/10) - 1| x 100 (the primary MAPE), MAPE dBm = |e| / |target dBm| x 100.
 """
 
@@ -34,7 +34,7 @@ SPECTRAL_YES = {"linearar2d", "residuallinearar2d", "vanillalstm", "residualvani
                 "patchtst_joint", "revinmlp_mix", "tsslcd",
                 # not in the brief's lists: Residual nonlinear 2D (ResidualLinearAR 2D base) and
                 # DeepSPred (3D Swin over time x frequency frames) both mix bins
-                "residualnonlinear2d", "deepspred2d"}
+                "deepspred2d"}
 SPATIAL_YES = {"linearar4d", "residuallinearar4d", "convlstm", "residualconvlstm", "dswinlstm_i", "stsprednet", "tsslcd", "revinmlp_nbr",
                "lookbackmean4d"}
 LEVEL_KEEPING = {"revinmlp", "patchtst", "ofa", "timellm", "moment_lp", "timeran_lp", "nlinear", "residuallinearar1d", "residuallinearar2d"}
@@ -51,7 +51,7 @@ def tags(model: str, rep: str = "2d") -> dict[str, str]:
 # ------------------------------------------------------------------------------------------ targets
 def core_targets(bands: list[str], window: str = "oct", receivers: tuple[str, ...] = CORE4) -> list[dict[str, Any]]:
     """The core POWDER receivers as targets (in distribution) on the October test week (``oct``) or the second test week (``week2``)."""
-    from training.ray.powder15 import TEST_RUN
+    from benchmark.powder15 import TEST_RUN
 
     out = []
     for b in bands:

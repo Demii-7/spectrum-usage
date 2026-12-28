@@ -2,7 +2,7 @@
 
 Why: the "ties" claims of the paper (a learned model against the tuned median or the lookback mean) need paired differences per forecast
 origin. The tuned direct finals and the 1-minute checkpoints only stored aggregate and per-bin tables. This job re-runs saved checkpoints
-(weights and source normalization frozen, the same forecaster as ``training.ray.transfer15.evaluate_frozen``) on each core receiver's
+(weights and source normalization frozen, the same forecaster as ``experiments.src.transfer15.evaluate_frozen``) on each core receiver's
 test week and writes, per (horizon, forecast-origin time), the mean absolute error over the 200 bins. The baselines are computed in the
 same job family from the same CSV and the same origin set, so every model and baseline row can be matched on the origin timestamp.
 
@@ -15,13 +15,13 @@ Resolutions
 Models: ``direct`` finals of ``tune_direct`` (one checkpoint per trained horizon; ``--models`` such as revinmlp patchtst dlinear nlinear
 residuallinearar2d) and, at 1 minute, the rolled-out ``oct`` / ``band`` checkpoints (residuallinearar2d, linearar2d). Baselines
 (``--baselines``): persistence, lookback mean (96 / 60 steps), the validation-tuned median and mean (window per horizon from
-``evaluation/results/baselines_all_horizons.csv``, selection ``per_horizon``), and the per-bin Kalman filter (EWMA with the fitted
+``paper/results/baselines_all_horizons.csv``, selection ``per_horizon``), and the per-bin Kalman filter (EWMA with the fitted
 per-bin gains of ``median_study.train_gains``).
 
 Output: ``<prefix>/<res>/<band>/<receiver>/<kind>/<model>/<h or roll>/seed-N/{per_origin.csv, summary.json}`` and
 ``<prefix>/<res>/<band>/<receiver>/baseline/{per_origin.csv, summary.json}``.
 
-    python -m training.ray.origin_errors --res 15min --baselines --models revinmlp patchtst --skip-done
+    python -m experiments.src.origin_errors --res 15min --baselines --models revinmlp patchtst --skip-done
 """
 
 from __future__ import annotations
@@ -38,12 +38,13 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 CORE = ("humanities", "madsen", "moran", "sagepoint")
 HORIZONS = {"15min": (4, 12, 24, 48), "1min": (1, 15, 60)}
 LOOKBACK = {"15min": 96, "1min": 60}
 STEP = {"15min": pd.Timedelta(minutes=15), "1min": pd.Timedelta(minutes=1)}
-# window K per horizon of the validation-tuned median / mean (evaluation/results/baselines_all_horizons.csv, selection per_horizon)
+# window K per horizon of the validation-tuned median / mean (paper/results/baselines_all_horizons.csv, selection per_horizon)
 TUNED_K = {"15min|2400_2600|mean": {1: 3, 4: 6, 12: 8, 24: 96, 48: 96}, "15min|2400_2600|median": {1: 3, 4: 3, 12: 6, 24: 96, 48: 96},
            "15min|600_800|mean": {1: 3, 4: 4, 12: 3, 24: 96, 48: 96}, "15min|600_800|median": {1: 3, 4: 3, 12: 2, 24: 96, 48: 96},
            "1min|2400_2600|mean": {1: 15, 15: 30, 60: 30}, "1min|2400_2600|median": {1: 20, 15: 20, 60: 20},
@@ -51,7 +52,7 @@ TUNED_K = {"15min|2400_2600|mean": {1: 3, 4: 6, 12: 8, 24: 96, 48: 96}, "15min|2
 
 
 def source_file(root: str, res: str, band: str, receiver: str) -> Path:
-    from training.ray import transfer15 as t15
+    from experiments.src import transfer15 as t15
 
     if res == "15min":
         return t15.target_file(root, band, receiver)
@@ -59,9 +60,9 @@ def source_file(root: str, res: str, band: str, receiver: str) -> Path:
 
 
 def load_source(root: str, res: str, band: str, receiver: str):
-    from training.common import transfer_2d
-    from training.ray import transfer15 as t15
-    from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+    from experiments.src import transfer_2d
+    from experiments.src import transfer15 as t15
+    from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
     if res == "15min":
         ensure_powder15(band, root, SPATIAL_NODES)
@@ -82,11 +83,11 @@ def origin_frame(source, rows: np.ndarray, horizon: int, res: str, mae: np.ndarr
 def model_origin_errors(task, source, res: str, name: str, checkpoint_path: Path, config: dict[str, Any], seed: int) -> pd.DataFrame:
     import torch
 
-    from training.common import transfer_2d
-    from training.common.evaluation_integrated import calculate_errors_and_export_arrays, evaluation_parameters
-    from training.common.forecasting import forecast
-    from training.common.model_factory import build_model
-    from training.common.windowing import make_window_batch_array
+    from experiments.src import transfer_2d
+    from benchmark.evaluate import calculate_errors_and_export_arrays, evaluation_parameters
+    from benchmark.forecasting import forecast
+    from benchmark.model_factory import build_model
+    from benchmark.windowing import make_window_batch_array
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     normalization = checkpoint.get("normalization")
@@ -138,8 +139,8 @@ def model_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     entry, receiver, band, res = spec["entry"], spec["receiver"], spec["band"], spec["res"]
-    from training.ray.inference_benchmark import build_config
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import build_config
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     horizon = f"h{entry['horizon']}" if entry.get("source") == "direct" else "roll"
@@ -220,9 +221,9 @@ def baseline_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     receiver, band, res = spec["receiver"], spec["band"], spec["res"]
-    from training.common import transfer_2d
-    from training.ray.median_study import train_gains
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_2d
+    from experiments.src.median_study import train_gains
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     base = f"{args['prefix'].strip('/')}/{res}/{band}/{receiver}/baseline"
@@ -279,11 +280,11 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="origin-errors-oct2026")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

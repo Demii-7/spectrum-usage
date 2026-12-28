@@ -1,10 +1,10 @@
-"""Aggregate the frozen-transfer results on COSMOS, AERPAW and ARA (``training.ray.transfer_external``) from the durable bucket.
+"""Aggregate the frozen-transfer results on COSMOS, AERPAW and ARA (``experiments.src.transfer_external``) from the durable bucket.
 
 Reads ``transfer15-external-oct2026/{A,B,baseline}/**/summary.json`` (stage A frozen, stage B per-window centering, persistence and
 96-step lookback mean), writes one long CSV (run x horizon) and prints, per platform and band at one horizon, the mean over targets
 (each target counted once, seeds averaged first) of MAE for every model in stages A and B, with persistence and the lookback mean.
 
-    python evaluation/analysis/transfer_external_table.py [--horizon 12] [--out evaluation/results/transfer_external_stage_ab.csv]
+    python paper/tables/transfer_external_table.py [--horizon 12] [--out paper/results/transfer_external_stage_ab.csv]
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 PREFIX = "transfer15-external-oct2026/"
 
@@ -43,7 +43,7 @@ def load(bucket: str = "spectrum") -> pd.DataFrame:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--horizon", type=int, default=12)
-    parser.add_argument("--out", default="evaluation/results/transfer_external_stage_ab.csv")
+    parser.add_argument("--out", default="paper/results/transfer_external_stage_ab.csv")
     args = parser.parse_args()
     frame = load()
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)

@@ -120,7 +120,7 @@ def make_rollout_remask(config: dict, frequencies, device=None):
         return None
     if frequencies is None:
         raise ValueError("data.mask.rollout_remask needs the data frequencies")
-    from training.common.data import frequency_range_mask
+    from benchmark.data import frequency_range_mask
 
     keep = frequency_range_mask(np.asarray(frequencies), mask["frequency_ranges"])
     return RolloutRemask(torch.as_tensor(np.flatnonzero(~keep), dtype=torch.long), seed=int(mask.get("seed", 0)) + 1)

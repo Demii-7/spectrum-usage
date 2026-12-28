@@ -3,7 +3,7 @@
 ``training/ray/spectrumllm_diagnose.py`` found that the BERT runs that "diverged" at K=192 had collapsed to the lookback mean
 (test MSE equal to the lookback-mean MSE, error spread evenly over windows; not a padding artifact). Whether a run collapsed
 is visible on validation data alone, so the fix can be chosen without touching the test set. This runner trains the
-collaborator's port (``training/SpectrumLLM/repro/run_paper_regime.py``, unchanged) for several seeds and learning rates and
+collaborator's port (``experiments/src/spectrumllm/run_paper_regime.py``, unchanged) for several seeds and learning rates and
 records, next to the usual metrics, the validation lookback-mean MSE (``val_lookback_mean_mse_std``, train-standardized units,
 same windows and units as ``best_val_mse_std``). A run is flagged ``collapsed`` when its best validation MSE is not at least
 3% below that baseline.
@@ -11,7 +11,7 @@ same windows and units as ``best_val_mse_std``). A run is flagged ``collapsed`` 
 Settings follow the reproduction regime (channel-independent, tslib 70/10/20 split, lookback 192, batch 32 with micro-batches
 of 8 at 4 channels and 4 at 25, 10 epochs, raw-unit loss, ``google-bert/bert-base-uncased``). Only ``--lrs`` and the seeds vary.
 
-    python -m training.ray.spectrumllm_rerun --channels 4 --seeds 1 2 3 4 5 --lrs 1e-4 3e-4
+    python -m experiments.src.spectrumllm_rerun --channels 4 --seeds 1 2 3 4 5 --lrs 1e-4 3e-4
 """
 
 from __future__ import annotations
@@ -29,12 +29,13 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 SEQ, HORIZON = 192, 192
 BACKBONE = "google-bert/bert-base-uncased"
 MICRO_BATCH = {4: 8, 25: 4}
 COLLAPSE_MARGIN = 0.03
-SCRIPT = "training/SpectrumLLM/repro/run_paper_regime.py"
+SCRIPT = "experiments/src/spectrumllm/run_paper_regime.py"
 
 
 def val_lookback_mean_mse_std(raw: np.ndarray, horizon: int = HORIZON, seq: int = SEQ) -> float:
@@ -66,8 +67,8 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
     root = spec["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.ray.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
+    from benchmark.storage import spectrum_s3_client
 
     use_isolated_libs()
     client, bucket = spectrum_s3_client(), spec["bucket"]
@@ -95,7 +96,7 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
             if not out.exists():
                 raise RuntimeError("training script wrote no result: " + (run.stdout + run.stderr)[-400:])
             row = json.loads(out.read_text())[-1]
-            from training.ray.artifacts import save_artifact
+            from benchmark.artifacts import save_artifact
 
             for path in sorted((Path(scratch) / "ckpt").rglob("*.pt")):   # trainable weights, config and normalization inside
                 saved = save_artifact(client, bucket, f"{spec['output_prefix'].strip('/')}/weights/lr{lr}/n{channels}/seed-{seed}",
@@ -133,10 +134,10 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="spectrumllm-bert-reruns")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     ray.init(address=args.address, ignore_reinit_error=True)

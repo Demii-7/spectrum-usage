@@ -33,7 +33,7 @@ Outputs (durable bucket), ``<prefix>/<band>/<receiver>/<rep>/<model>/seed-<n>/``
     per_origin.csv  per (horizon, forecast-origin time): MAE, MSE, bias over bins (paired blocked intervals and per-day skill)
     forecasts/      the exported prediction and target arrays (dBm), as the other transfer evaluators write them
 
-    python -m training.ray.transfer15 --bands 600_800 2400_2600 --skip-done
+    python -m experiments.src.transfer15 --bands 600_800 2400_2600 --skip-done
 """
 
 from __future__ import annotations
@@ -52,6 +52,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 HORIZONS = (1, 4, 12, 24, 48)
 LOOKBACK = 96
@@ -82,7 +83,7 @@ def long_errors(prediction: np.ndarray, target: np.ndarray, bins: np.ndarray, ti
 
 def score_horizon(pred: np.ndarray, tgt: np.ndarray, bins: np.ndarray, times: np.ndarray) -> dict[str, Any]:
     """Aggregate metrics, per-bin table and per-origin table for one horizon (dBm arrays of equal shape)."""
-    from training.common.evaluation_integrated import _percentage_error_arrays
+    from benchmark.evaluate import _percentage_error_arrays
 
     long = long_errors(np.asarray(pred, dtype=np.float32), np.asarray(tgt, dtype=np.float32), bins, times)
     error = long["error"]
@@ -111,7 +112,7 @@ def score_all(predictions: dict[int, np.ndarray], targets: dict[int, np.ndarray]
 
 # --------------------------------------------------------------------------------------------- data
 def target_task(band: str, receiver: str):
-    from training.common.transfer_2d import TransferTask
+    from experiments.src.transfer_2d import TransferTask
 
     low, high = BAND_LIMITS[band]
     return TransferTask(task_id=f"powder15-{band}-{receiver}", evaluation=("held-out receiver" if receiver in HELD_OUT else "core receiver, in distribution") + ", same band, same October test week",
@@ -120,14 +121,14 @@ def target_task(band: str, receiver: str):
 
 
 def target_file(repo_root: str, band: str, receiver: str) -> Path:
-    from training.ray.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN
+    from benchmark.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN
 
     return Path(repo_root) / OUT_ROOT / RECEIVERS[receiver] / TEST_RUN / band / OUT_NAME
 
 
 def missingness(repo_root: str, band: str, receiver: str) -> dict[str, Any]:
     """Share of 15-minute blocks that were missing in the raw trace (and so interpolated) inside the raw window of this evaluation."""
-    from training.ray.powder15 import RAW_NAME, RAW_ROOT, TEST_RUN, block_average_db
+    from benchmark.powder15 import RAW_NAME, RAW_ROOT, TEST_RUN, block_average_db
 
     raw = Path(repo_root) / RAW_ROOT / RECEIVERS[receiver] / TEST_RUN / band / RAW_NAME
     frame = pd.read_csv(raw)
@@ -192,10 +193,10 @@ def evaluate_frozen(module, rep: str, task, source, name: str, checkpoint_path: 
     source normalization, so the model sees the window at the source's mean level) and restores it afterwards."""
     import torch
 
-    from training.common.evaluation_integrated import calculate_errors_and_export_arrays, evaluation_parameters
-    from training.common.forecasting import forecast
-    from training.common.model_factory import build_model
-    from training.common.windowing import make_window_batch_array
+    from benchmark.evaluate import calculate_errors_and_export_arrays, evaluation_parameters
+    from benchmark.forecasting import forecast
+    from benchmark.model_factory import build_model
+    from benchmark.windowing import make_window_batch_array
 
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     normalization = checkpoint.get("normalization")
@@ -264,7 +265,7 @@ def stage_b_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     entry, receiver, band = job["entry"], job["receiver"], job["band"]
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     base = output_base(args["prefix"], band, receiver, entry["rep"], entry["model"], entry["seed"])
@@ -275,8 +276,9 @@ def stage_b_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
               "intrinsic_window_normalization": intrinsic}
     started = time.time()
     try:
-        from training.common import transfer_1d, transfer_2d
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from experiments.src import transfer_1d
+        from experiments.src import transfer_2d
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         if entry["band"] != band:
             raise ValueError("combined site-and-band transfer is outside this stage")
@@ -329,7 +331,7 @@ def checkpoint_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     entry, receiver, band = job["entry"], job["receiver"], job["band"]
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     base = output_base(args["prefix"], band, receiver, entry["rep"], entry["model"], entry["seed"])
@@ -337,8 +339,9 @@ def checkpoint_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
               "rep": entry["rep"], "model": entry["model"], "seed": entry["seed"], "checkpoint_key": entry["pt_key"], "key": base}
     started = time.time()
     try:
-        from training.common import transfer_1d, transfer_2d
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from experiments.src import transfer_1d
+        from experiments.src import transfer_2d
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         if entry["band"] != band:
             raise ValueError("combined site-and-band transfer is outside stage A")
@@ -389,14 +392,14 @@ def baseline_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     band, receiver = job["band"], job["receiver"]
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record = {"kind": "transfer15_baseline", "target_band": band, "target_receiver": receiver}
     started = time.time()
     try:
-        from training.common import transfer_2d
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from experiments.src import transfer_2d
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         ensure_powder15(band, root, SPATIAL_NODES)
         task = target_task(band, receiver)
@@ -451,14 +454,14 @@ def main(argv=None) -> None:
     p.add_argument("--prefix", default=None, help="default transfer15-oct2026 (stage A) or transfer15-oct2026-B (stage B)")
     p.add_argument("--code-revision", default=None)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     args.prefix = args.prefix or ("transfer15-oct2026" if args.stage == "A" else "transfer15-oct2026-B")
     if args.stage == "B":
         args.no_baselines = True          # persistence and the lookback mean are invariant to window centering; stage A's baselines apply
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

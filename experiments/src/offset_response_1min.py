@@ -23,9 +23,9 @@ normalization is per-bin affine).
   (``direct-tuning/1min/<band>/<model>/weights/h<h>/seed-N``) at their trained horizon.
 
 Output: ``<prefix>/<band>/<rep>/<model>[__r2]/[h<h>/]seed-N/summary.json`` (one row per offset and horizon); the table script is
-``evaluation/analysis/offset_response_table.py --prefix offset-response-1min-oct2026/``.
+``paper/tables/offset_response_table.py --prefix offset-response-1min-oct2026/``.
 
-    python -m training.ray.offset_response_1min --bands 600_800 2400_2600 --skip-done
+    python -m experiments.src.offset_response_1min --bands 600_800 2400_2600 --skip-done
 """
 
 from __future__ import annotations
@@ -40,16 +40,17 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from benchmark.paths import REPO_ROOT
 
 OFFSETS = (-20.0, -10.0, -5.0, 5.0, 10.0, 20.0)
 STRIDE = {"2d": 20, "1d": 100}
 RANGE = ("2026-10-27T20:00:00Z", "2026-11-03T20:00:00Z")
 ONE_STEP_MODELS = ("linearar1d", "residuallinearar1d", "vanillalstm1d", "residualvanillalstm", "linearar2d", "residuallinearar2d", "vanillalstm", "lstmattn",
                    "temporalconvnet", "autoformer_csa")
-DIRECT_MODELS = ("revinmlp", "patchtst", "nlinear", "dlinear", "residuallinearar2d", "linearar2d", "residualnonlinear2d", "deepspred2d")
+DIRECT_MODELS = ("revinmlp", "patchtst", "nlinear", "dlinear", "residuallinearar2d", "linearar2d", "deepspred2d")
 NEURAL = {"vanillalstm1d", "residualvanillalstm", "vanillalstm", "lstmattn", "temporalconvnet", "autoformer_csa"}
 INTRINSIC = {"revinmlp": "full", "patchtst": "full", "nlinear": "last value subtracted", "dlinear": "decomposition (moving-average trend)",
-             "residuallinearar1d": "partial", "residuallinearar2d": "partial", "residualvanillalstm": "partial", "residualnonlinear2d": "partial",
+             "residuallinearar1d": "partial", "residuallinearar2d": "partial", "residualvanillalstm": "partial", 
              "deepspred2d": "none (encoder-decoder skip connections; inputs clipped at the rendered z range)"}
 
 
@@ -64,13 +65,13 @@ def forward_offsets(config: dict[str, Any], name: str, checkpoint: Path, offsets
     """Run the frozen checkpoint on the reference windows and on every shifted copy; returns rows and bookkeeping."""
     import torch
 
-    from training.common.data import chunk_specs, load_chunk
-    from training.common.evaluation_integrated import _flattened_1d_normalization, calculate_errors_and_export_arrays, evaluation_parameters
-    from training.common.forecasting import forecast
-    from training.common.model_factory import build_model, load_checkpoint_into_model
-    from training.common.runtime import device_for
-    from training.common.windowing import make_window_batch_array, make_window_starts, raw_targets_to_model_layout, to_model_layout
-    from training.ray.offset_response import response_rows
+    from benchmark.data import chunk_specs, load_chunk
+    from benchmark.evaluate import _flattened_1d_normalization, calculate_errors_and_export_arrays, evaluation_parameters
+    from benchmark.forecasting import forecast
+    from benchmark.model_factory import build_model, load_checkpoint_into_model
+    from benchmark.runtime import device_for
+    from benchmark.windowing import make_window_batch_array, make_window_starts, raw_targets_to_model_layout, to_model_layout
+    from experiments.src.offset_response import response_rows
 
     parameters = evaluation_parameters(config, name)
     lookback, horizons, max_horizon = parameters["lookback"], parameters["horizons"], parameters["max_horizon"]
@@ -137,8 +138,8 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     entry = spec["entry"]
-    from training.ray.inference_benchmark import build_config
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import build_config
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     direct = entry.get("source") == "direct"
@@ -188,11 +189,11 @@ def main(argv=None) -> None:
     p.add_argument("--prefix", default="offset-response-1min-oct2026")
     p.add_argument("--code-revision", default=None)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

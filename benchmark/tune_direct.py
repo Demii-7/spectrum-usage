@@ -13,7 +13,7 @@ per horizon). Weights and the exact config are uploaded with every final. Test d
 Disclosed deviations (set by the user): training windows are thinned by ``--train-stride`` (default: Time-LLM 2 at 15 minutes; every model
 15 at 1 minute, where consecutive windows overlap in 59 of 60 minutes), and 1-minute test windows are thinned by ``--test-stride-1min``.
 
-    python -m training.ray.tune_direct --resolution 15min --models ofa dlinear patchtst residualnonlinear2d timellm
+    python -m benchmark.tune_direct --resolution 15min --models ofa dlinear patchtst residualnonlinear2d timellm
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from benchmark.paths import REPO_ROOT, WORK_DIR
 
 SEARCH_SEED, BUDGET = 42, 16
 FINAL_SEEDS = (40, 41, 42, 43, 44)
@@ -40,10 +41,10 @@ FINAL_HORIZONS = {"15min": (4, 12, 24, 48), "1min": (1, 15, 60), "electrosense":
 ES_DATASETS = ("spec4", "spec25", "spec151")
 BANDS = ("600_800", "2400_2600")
 PIPELINE_NAME = {"ofa": "ofa", "timellm": "spectrumllm", "patchtst": "patchtst", "dlinear": "dlinear",
-                 "residualnonlinear2d": "residualnonlinear2d", "ofa_rand": "ofa", "ofa_scratch": "ofa",
+                 "ofa_rand": "ofa", "ofa_scratch": "ofa",
                  # simple baselines and PatchTST ablations (cheap tests of what makes OFA and PatchTST work)
                  "residuallinearar2d": "residuallinearar2d", "linearar2d": "linearar2d", "nlinear": "nlinear", "revinmlp": "revinmlp",
-                 "revinmlp_mix": "revinmlp", "revinmlp_nbr": "revinmlp", "itransformer": "itransformer",
+                 "revinmlp_mix": "revinmlp", "revinmlp_nbr": "revinmlp", 
                  "patchtst_noinorm": "patchtst", "patchtst_joint": "patchtst", "patchtst_nopatch": "patchtst",
                  # TimeRAN (MOMENT continued-pretrained on RAN telemetry) and its controls; all MOMENT-1-small, 512-step padded context
                  "timeran_lp": "timeran", "timeran_ff": "timeran", "moment_lp": "timeran", "moment_ff": "timeran", "moment_rand": "timeran",
@@ -76,7 +77,7 @@ LINEAR_FAMILY = ("residuallinearar2d", "linearar2d")
 TIMERAN_FAMILY = ("timeran_lp", "timeran_ff", "moment_lp", "moment_ff", "moment_rand")
 TIMERAN_SIZE = "small"
 TIMERAN_WEIGHTS_KEY = f"pretrained/timeran/TimeRAN_{TIMERAN_SIZE}.pth"           # in the source bucket (copied from the authors' release)
-TIMERAN_LOCAL = f"/workspace/pretrained/timeran/TimeRAN_{TIMERAN_SIZE}.pth"     # node-local copy
+TIMERAN_LOCAL = f"{WORK_DIR}/pretrained/timeran/TimeRAN_{TIMERAN_SIZE}.pth"     # node-local copy
 
 
 def family(model: str) -> str:
@@ -91,12 +92,12 @@ def family(model: str) -> str:
 # (CPUs, GPU share). Time-LLM peaks near 45-50 GB at the pipeline batch size, so it needs a share of 0.6 of a 93 GB H100; each task is also
 # capped to its share (torch memory fraction) so a task that outgrows it fails alone instead of starving its neighbours.
 RESOURCES = {"ofa": (4, 0.25), "ofa_rand": (4, 0.25), "ofa_scratch": (4, 0.25), "timellm": (4, 0.6), "patchtst": (4, 0.25), "dlinear": (2, 0.125),
-             "residualnonlinear2d": (2, 0.125), "residuallinearar2d": (2, 0.125), "linearar2d": (2, 0.125), "nlinear": (2, 0.125),
-             "revinmlp": (2, 0.125), "revinmlp_mix": (2, 0.125), "revinmlp_nbr": (2, 0.125), "itransformer": (2, 0.125), "patchtst_noinorm": (4, 0.25), "patchtst_joint": (4, 0.25), "patchtst_nopatch": (4, 0.25),
+             "residuallinearar2d": (2, 0.125), "linearar2d": (2, 0.125), "nlinear": (2, 0.125),
+             "revinmlp": (2, 0.125), "revinmlp_mix": (2, 0.125), "revinmlp_nbr": (2, 0.125), "patchtst_noinorm": (4, 0.25), "patchtst_joint": (4, 0.25), "patchtst_nopatch": (4, 0.25),
              **{m: (4, 1.0) for m in ("timeran_lp", "timeran_ff", "moment_lp", "moment_ff", "moment_rand")},  # one 24 GB RTX 6000 each
              "deepspred2d": (4, 0.25)}                                        # small frames: a quarter GPU (capped to that share by torch)
-EPOCHS = {"ofa": 10, "ofa_rand": 10, "ofa_scratch": 10, "timellm": 10, "patchtst": 20, "dlinear": 20, "residualnonlinear2d": 10,
-          "residuallinearar2d": 10, "linearar2d": 10, "nlinear": 20, "revinmlp": 20, "revinmlp_mix": 20, "revinmlp_nbr": 20, "itransformer": 20, "patchtst_noinorm": 20, "patchtst_joint": 20,
+EPOCHS = {"ofa": 10, "ofa_rand": 10, "ofa_scratch": 10, "timellm": 10, "patchtst": 20, "dlinear": 20, 
+          "residuallinearar2d": 10, "linearar2d": 10, "nlinear": 20, "revinmlp": 20, "revinmlp_mix": 20, "revinmlp_nbr": 20, "patchtst_noinorm": 20, "patchtst_joint": 20,
           "patchtst_nopatch": 20, "deepspred2d": 20, **{m: 10 for m in ("timeran_lp", "timeran_ff", "moment_lp", "moment_ff", "moment_rand")}}
 PATIENCE = 5
 MODEL_KEYS = {"patch_length", "patch_stride", "d_model", "d_ff", "llm_layers", "n_heads", "e_layers", "dropout", "moving_avg",
@@ -118,9 +119,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
     "linearar2d": {"learning_rate": 1e-3, "ridge_alpha": 0.01, "batch_size": 64},
     "nlinear": {"learning_rate": 1e-3, "batch_size": 32, "weight_decay": 0.0},
     "revinmlp": {"learning_rate": 5e-4, "mlp_hidden": 128, "mlp_layers": 2, "mlp_dropout": 0.1, "batch_size": 32},
-    "itransformer": {"learning_rate": 5e-4, "d_model": 128, "n_heads": 8, "e_layers": 2, "d_ff": 256, "dropout": 0.1, "batch_size": 16},
-    "residualnonlinear2d": {"learning_rate": 1e-3, "ridge_alpha": 0.01, "mlp_hidden": 64, "mlp_layers": 2, "mlp_dropout": 0.0,
-                            "batch_size": 64},
+    
+    
 }
 # The paper's 3D-SwinSTB settings (C 96, depths 2-4-2, heads 4-8-16, window 2-7-7, lr 1e-3) as the anchor; T = 4 frames per lookback.
 DEFAULTS["deepspred2d"] = {"learning_rate": 1e-3, "embed_dim": 96, "depths": [2, 4, 2], "num_heads": [4, 8, 16], "window_size": [2, 7, 7],
@@ -156,11 +156,7 @@ def draw(model: str, rng: random.Random) -> dict[str, Any]:
     if model == "dlinear":
         return {"learning_rate": _loguniform(rng, 1e-4, 1e-2), "moving_avg": rng.choice([13, 25, 49]),
                 "batch_size": rng.choice([16, 32, 64]), "weight_decay": rng.choice([0.0, 1e-5, 1e-4])}
-    if model == "residualnonlinear2d":
-        return {"learning_rate": _loguniform(rng, 1e-4, 1e-2), "ridge_alpha": rng.choice([1e-3, 1e-2, 1e-1]),
-                "mlp_hidden": rng.choice([32, 64, 128]), "mlp_layers": rng.choice([1, 2]), "mlp_dropout": rng.choice([0.0, 0.1]),
-                "batch_size": rng.choice([32, 64, 128])}
-    if model in LINEAR_FAMILY:                                       # the registry's space for the linear models (training/ray/registry.py)
+    if model in LINEAR_FAMILY:                                       # the registry's space for the linear models (benchmark/registry.py)
         return {"learning_rate": _loguniform(rng, 1e-5, 1e-2), "ridge_alpha": rng.choice([1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1.0, 10.0]),
                 "batch_size": rng.choice([32, 64, 128])}
     if model == "nlinear":
@@ -170,10 +166,6 @@ def draw(model: str, rng: random.Random) -> dict[str, Any]:
         # batch 16 already uses 20.6 GB of a 24 GB RTX 6000 under full fine-tuning (smoke test 2026-11-09), so 32 is not offered
         return {"learning_rate": _loguniform(rng, 1e-5, 1e-3), "batch_size": rng.choice([8, 16]),
                 "head_dropout": rng.choice([0.0, 0.1, 0.2]), "weight_decay": rng.choice([0.0, 1e-5, 1e-4])}
-    if model == "itransformer":
-        return {"learning_rate": _loguniform(rng, 1e-4, 2e-3), "d_model": rng.choice([64, 128, 256]), "n_heads": rng.choice([4, 8]),
-                "e_layers": rng.choice([1, 2, 3]), "d_ff": rng.choice([128, 256, 512]), "dropout": rng.choice([0.0, 0.1, 0.2]),
-                "batch_size": rng.choice([8, 16, 32])}
     if model == "deepspred2d":
         size = rng.choice([(32, [2, 2, 2]), (48, [2, 2, 2]), (48, [2, 4, 2]), (96, [2, 2, 2]), (96, [2, 4, 2])])
         return {"learning_rate": _loguniform(rng, 1e-4, 2e-3), "embed_dim": size[0], "depths": size[1], "num_heads": [4, 8, 16],
@@ -234,7 +226,7 @@ def apply_params(config: dict[str, Any], model_name: str, params: dict[str, Any]
 
 def template(model: str, repo_root: str) -> tuple[dict[str, Any], dict[str, Any]]:
     """(model section, train section) defaults for ``model``."""
-    from training.ray.llm_powder import ARMS
+    from benchmark.llm_powder import ARMS
 
     if family(model) in ARMS:
         name, path = ARMS[family(model)]
@@ -257,7 +249,7 @@ def build_config(model: str, resolution: str, band: str, horizon: int, seed: int
     ``resolution`` is "15min" or "1min" (POWDER, ``band`` = "600_800" or "2400_2600") or "electrosense" (``band`` = "spec4", "spec25" or
     "spec151", the SpectrumLLM paper's protocol: 70/10/20 split, lookback 192; needs ``client`` and ``bucket`` to fetch the data).
     """
-    from training.ray.llm_powder import BASE_CONFIG, FINAL_TEST, RESOLUTIONS
+    from benchmark.llm_powder import BASE_CONFIG, FINAL_TEST, RESOLUTIONS
 
     name = PIPELINE_NAME[model]
     spec = RESOLUTIONS.get(resolution, {"lookback": 192})
@@ -271,12 +263,12 @@ def build_config(model: str, resolution: str, band: str, horizon: int, seed: int
             raise ValueError("--train-start applies to the POWDER resolutions only")
         config["data"]["split"]["ranges"]["train"]["start"] = str(train_start)
     if resolution == "electrosense":
-        from training.ray.electrosense import apply_dataset, ensure_dataset
+        from experiments.src.electrosense import apply_dataset, ensure_dataset
 
         series_path, stats = ensure_dataset(band, repo_root, bucket, client)
         config = apply_dataset(config, series_path, stats, band, [horizon])
     elif resolution == "15min":
-        from training.ray.powder15 import apply_powder15
+        from benchmark.powder15 import apply_powder15
 
         config = apply_powder15(config, band, repo_root, [horizon])
         if model == "revinmlp_nbr":
@@ -331,12 +323,12 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
     sys.path.insert(0, root)
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray.artifacts import save_artifact
-    from training.ray.final_eval import summarize_metrics
-    from training.ray.llm_powder import use_isolated_libs
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tune_fixed import train_prepared
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.artifacts import save_artifact
+    from benchmark.final_eval import summarize_metrics
+    from benchmark.llm_powder import use_isolated_libs
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tune_fixed import train_prepared
 
     use_isolated_libs()
     import torch
@@ -359,11 +351,11 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
     try:
         stats = None
         if resolution == "15min":
-            from training.ray.powder15 import ensure_powder15
+            from benchmark.powder15 import ensure_powder15
 
             ensure_powder15(band, root)
         elif resolution == "electrosense":
-            from training.ray.electrosense import ensure_dataset
+            from experiments.src.electrosense import ensure_dataset
 
             _, stats = ensure_dataset(band, root, bucket, client)
         config, name = build_config(model, resolution, band, horizon, seed, spec["params"], root, train_stride=spec["train_stride"],
@@ -372,19 +364,19 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
             result = train_prepared(config, name, Path(scratch) / "run")
             record.update(objective=result["objective"], objective_name=result["objective_name"])
             if spec["kind"] == "final":
-                from training.common.run_costs import read_run_costs
+                from benchmark.run_costs import read_run_costs
 
                 eval_dir = Path(scratch) / "eval"
                 eval_dir.mkdir()
                 evaluate_one_model(config, name, eval_dir, result["checkpoint"], skip_plots=True)
                 record.update(summarize_metrics(pd.read_csv(eval_dir / "aggregate_metrics.csv").to_dict("records")))
                 if stats is not None:                                    # ElectroSense: the paper's metric is raw MSE (and standardized, per bin)
-                    from training.ray.electrosense import standardized_from_per_frequency
+                    from experiments.src.electrosense import standardized_from_per_frequency
 
                     record.update(standardized_from_per_frequency(pd.read_csv(eval_dir / "per_frequency_metrics.csv"), stats))
                 import io
 
-                from training.ray.final_eval import per_bin_test_rows
+                from benchmark.final_eval import per_bin_test_rows
 
                 table = per_bin_test_rows(pd.read_csv(eval_dir / "per_frequency_metrics.csv"),
                                           {"model": model, "resolution": resolution, "band": band, "trained_horizon": horizon, "seed": seed})
@@ -433,8 +425,8 @@ def setup_timeran_node(bucket: str) -> dict[str, Any]:
     import socket
     import subprocess
 
-    from training.ray.llm_powder import PYLIBS, setup_node, use_isolated_libs
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.llm_powder import PYLIBS, setup_node, use_isolated_libs
+    from benchmark.storage import spectrum_s3_client
 
     row: dict[str, Any] = {"host": socket.gethostname()}
     try:
@@ -513,7 +505,7 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="direct-tuning")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if args.setup_timeran:
         sys.path.insert(0, args.repo_root)
@@ -544,7 +536,7 @@ def main(argv=None) -> None:
     if args.train_start and (not (args.winners_prefix or args.fixed_params) or args.output_prefix.strip("/") == "direct-tuning"):
         p.error("--train-start needs --winners-prefix or --fixed-params, and its own --output-prefix")
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     ray.init(address=args.address, ignore_reinit_error=True)

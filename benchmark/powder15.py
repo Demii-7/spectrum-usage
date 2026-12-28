@@ -11,8 +11,8 @@ validation partition (192 blocks).
 Metrics are MAE/RMSE/MSE in dB (the pipeline's own), per horizon and averaged. Hyperparameters are inherited from
 the one-minute POWDER winners (no search); this is stated in every result row.
 
-    python -m training.ray.powder15 baselines
-    python -m training.ray.powder15 ours --mode rollout --seeds 40 41 42 43 44
+    python -m benchmark.powder15 baselines
+    python -m benchmark.powder15 ours --mode rollout --seeds 40 41 42 43 44
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import yaml
+from benchmark.paths import REPO_ROOT
 
 RAW_ROOT = "data/powder"
 OUT_ROOT = "data/powder15"
@@ -159,7 +160,7 @@ def baseline_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import sys
 
     sys.path.insert(0, args["repo_root"])
-    from training.ray.electrosense import baseline_metrics
+    from experiments.src.electrosense import baseline_metrics
 
     band, kind = job["band"], job["kind"]
     result = {"band": band, "model": kind, "kind": "baseline", "hyperparameters": "none"}
@@ -193,11 +194,11 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.final_eval import build_eval_config, config_file_for, summarize_metrics
-    from training.ray.fixed_train import REFERENCE_MODELS
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.final_eval import build_eval_config, config_file_for, summarize_metrics
+    from benchmark.fixed_train import REFERENCE_MODELS
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     model, rep, seed, band = job["model"], job["rep"], int(job["seed"]), job["band"]
@@ -221,7 +222,7 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         config[model]["train"]["seed"] = seed
         site = job.get("site")
         if site:  # a receiver-specific model: only that receiver's files, so its own normalization statistics
-            from training.ray.final_eval import restrict_files_to_site
+            from benchmark.final_eval import restrict_files_to_site
 
             config = restrict_files_to_site(config, site_name(site))
             result["site"] = site
@@ -233,7 +234,7 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             evaluate_one_model(config, model, eval_dir, checkpoint, skip_plots=True)
             rows = pd.read_csv(eval_dir / "aggregate_metrics.csv").to_dict("records")
             result.update(summarize_metrics(rows))
-            from training.ray.artifacts import save_run
+            from benchmark.artifacts import save_run
 
             result.update(save_run(client, bucket, f"{args['output_prefix'].strip('/')}/weights/{band}/{rep}/{model}"
                                    f"{'/h' + str(horizon) if horizon else ''}{'/site-' + str(site) if site else ''}/seed-{seed}",
@@ -241,7 +242,7 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                                                      "site": site}))
             if args.get("per_site_eval") and not site:
                 # score the pooled model one receiver at a time (training/validation data, so normalization, stay pooled)
-                from training.ray.final_eval import restrict_files_to_site
+                from benchmark.final_eval import restrict_files_to_site
 
                 for node in CORE_NODES:
                     out = Path(scratch) / f"eval-{node}"
@@ -277,10 +278,10 @@ def expand_sites(jobs: list[dict[str, Any]], per_site: bool) -> list[dict[str, A
 def launch(args: argparse.Namespace) -> None:
     import ray
 
-    from .electrosense import ours_jobs
-    from .fixed_train import discover_models
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
+    from experiments.src.electrosense import ours_jobs
+    from benchmark.fixed_train import discover_models
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -334,7 +335,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.add_argument("--bucket", default=None)
         p.add_argument("--output-prefix", default="powder15-results")
         p.add_argument("--address", default="auto")
-        p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        p.add_argument("--repo-root", default=REPO_ROOT)
         p.add_argument("--device", default=None)
     ours = sub.choices["ours"]
     ours.add_argument("--mode", choices=("rollout", "direct"), default="rollout")

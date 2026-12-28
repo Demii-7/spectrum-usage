@@ -11,7 +11,7 @@ The searched knobs are the ones the reproduction exposes: learning rate (log-uni
 patch length (8/16/32) and stride (half or full patch), and for Time-LLM also ``d_model`` (16/32/64) and ``d_ff`` (32/64/128).
 OFA has no reprogramming layer, so ``d_model`` and ``d_ff`` stay at the default for it.
 
-    python -m training.ray.tune_llm_es --datasets 4 25 --arms ofa timellm
+    python -m experiments.src.tune_llm_es --datasets 4 25 --arms ofa timellm
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 SEARCH_SEED, BUDGET = 42, 16
 TUNE_HORIZONS = (12, 192)
@@ -38,7 +39,7 @@ HORIZONS = (12, 24, 48, 96, 192)
 FINAL_SEEDS = (40, 41, 42, 43, 44)
 MICRO_BATCH = {4: 8, 25: 4}
 BACKBONE = "openai-community/gpt2"
-SCRIPT = "training/SpectrumLLM/repro/run_paper_regime.py"
+SCRIPT = "experiments/src/spectrumllm/run_paper_regime.py"
 DEFAULT_PARAMS: dict[str, Any] = {"lr": 1e-4, "llm_layers": 6, "patch_length": 16, "patch_stride": 8, "d_model": 32, "d_ff": 32}
 
 
@@ -89,9 +90,9 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
     root = spec["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.ray.artifacts import save_artifact
-    from training.ray.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.artifacts import save_artifact
+    from benchmark.llm_powder import HF_HOME, PYLIBS, use_isolated_libs
+    from benchmark.storage import spectrum_s3_client
 
     use_isolated_libs()
     client, bucket = spectrum_s3_client(), spec["bucket"]
@@ -179,10 +180,10 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="llm-tuning-electrosense")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     ray.init(address=args.address, ignore_reinit_error=True)

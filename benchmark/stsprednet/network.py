@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from predrnn import PredRNN
+from benchmark.stsprednet.predrnn import PredRNN
 
 
 class STSPredNet(nn.Module):

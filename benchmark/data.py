@@ -9,10 +9,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from training.common.config import resolve_path
-from training.common.data_sources import LoadedSource, load_csv_sources
-from training.common.map_builder import load_4d, load_map_layout, prepare_4d_partitions
-from training.common.preprocessing import (
+from benchmark.config import resolve_path
+from benchmark.data_sources import LoadedSource, load_csv_sources
+from benchmark.maps import load_4d, load_map_layout, prepare_4d_partitions
+from benchmark.preprocessing import (
     LoadedSpectrumData,
     SequenceSegment,
     SplitArrays,

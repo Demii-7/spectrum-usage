@@ -8,12 +8,12 @@ from typing import Any
 
 import yaml
 
-from .config import inject_parameters
-from .optional import require_ray
-from .registry import get_model_spec
-from .replicate import _test_metrics
-from .robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
-from .trainable import TuneReporter, run_integrated_trial
+from benchmark.tuning_config import inject_parameters
+from benchmark.optional import require_ray
+from benchmark.registry import get_model_spec
+from benchmark.replicate import _test_metrics
+from benchmark.robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
+from benchmark.trainable import TuneReporter, run_integrated_trial
 
 MODELS = ("lookbackmean1d", "lookbackmean2d", "lookbackmean4d")
 # The model is deterministic and parameter-free, so one seed is enough.
@@ -79,7 +79,7 @@ def parse_args(argv=None):
 def main(argv=None):
     import os
 
-    from .storage import MinIOConfig
+    from benchmark.storage import MinIOConfig
 
     args = parse_args(argv)
     os.environ.update(MinIOConfig(args.bucket, args.prefix, args.endpoint).environment())

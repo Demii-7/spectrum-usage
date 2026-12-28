@@ -11,24 +11,17 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader
 
-ROOT = Path(__file__).resolve().parents[2]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
-SCRIPT_DIR = Path(__file__).resolve().parent
-if str(SCRIPT_DIR) not in sys.path:
-    sys.path.insert(0, str(SCRIPT_DIR))
-
-from stsprednet import STSPredNet
-from dataset import required_history, resolve_branch_config
-from training.common.config import load_config
-from training.common.forecast_export import export_map_forecasts
-from training.common.runtime import timestamp_utc
-from training.common.results import finalize_results, prepare_output_dirs
-from training.common.data import chunk_specs, load_chunk
-from training.common.metrics import absolute_and_squared_errors_dbm
-from training.common.results import append_metric_rows, load_band_definitions
-from training.common.windowing import filter_target_rows
-from train_integrated import to_sts_layout
+from benchmark.stsprednet.network import STSPredNet
+from benchmark.stsprednet.dataset import required_history, resolve_branch_config
+from benchmark.config import load_config
+from benchmark.forecast_export import export_map_forecasts
+from benchmark.runtime import timestamp_utc
+from benchmark.results import finalize_results, prepare_output_dirs
+from benchmark.data import chunk_specs, load_chunk
+from benchmark.metrics import absolute_and_squared_errors_dbm
+from benchmark.results import append_metric_rows, load_band_definitions
+from benchmark.windowing import filter_target_rows
+from benchmark.stsprednet.train import to_sts_layout
 
 
 MODEL_NAME = "stsprednet"

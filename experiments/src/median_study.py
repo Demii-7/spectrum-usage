@@ -20,7 +20,7 @@ about 45 GB of host memory) and every variant, the reference included, uses the 
 
 All records, weights and per-bin tables go to the durable bucket under ``<prefix>/``. Tasks are CPU only and reserve memory.
 
-    python -m training.ray.median_study --max-parallel 4
+    python -m experiments.src.median_study --max-parallel 4
 """
 
 from __future__ import annotations
@@ -34,6 +34,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 BANDS = ("600_800", "2400_2600")
 GRID = {"1min": (1, 5, 10, 15, 20, 30, 45, 60), "15min": (1, 2, 3, 4, 6, 8, 12, 24, 48, 96)}      # K = 1 is persistence
@@ -74,7 +75,7 @@ def train_gains(resolution: str, band: str, root: str) -> list[float]:
     import numpy as np
     import pandas as pd
 
-    from training.ray.level_diagnostics import fit_local_level
+    from experiments.src.level_diagnostics import fit_local_level
 
     gains = []
     for node in CORE:
@@ -106,15 +107,15 @@ def sweep_config(resolution: str, band: str, root: str) -> tuple[dict[str, Any],
 
     import yaml
 
-    from training.ray.final_eval import config_file_for
-    from training.ray.fixed_train import swap_band
+    from benchmark.final_eval import config_file_for
+    from benchmark.fixed_train import swap_band
 
     model = "lookbackmean2d"
     config = yaml.safe_load(Path(config_file_for(model, "2d")).read_text())
     config["training"] = {**config.get("training", {}), "models": [model], "device": "cpu"}
     config["training"].pop("model_name", None)
     if resolution == "15min":
-        from training.ray.powder15 import apply_powder15, set_lookback_and_horizon
+        from benchmark.powder15 import apply_powder15, set_lookback_and_horizon
 
         config = apply_powder15(config, band, root, list(HORIZONS[resolution]))
         config = set_lookback_and_horizon(config, model, None)
@@ -135,10 +136,10 @@ def sweep_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.final_eval import summarize_metrics
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.final_eval import summarize_metrics
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     resolution, band, statistic = spec["resolution"], spec["band"], spec["statistic"]
@@ -146,7 +147,7 @@ def sweep_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     started, rows = time.time(), []
     try:
         if resolution == "15min":
-            from training.ray.powder15 import ensure_powder15
+            from benchmark.powder15 import ensure_powder15
 
             ensure_powder15(band, root)
         config, model = sweep_config(resolution, band, root)
@@ -172,7 +173,7 @@ def sweep_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                                  **{f"mae_t{h}": summary[f"test_mae_db_t{h}"] for h in horizons},
                                  "mae_mean": summary["test_mean_horizon_mae_db"], "metrics": summary})
                     if range_name == "test":
-                        from training.ray.final_eval import per_bin_test_rows
+                        from benchmark.final_eval import per_bin_test_rows
 
                         table = per_bin_test_rows(pd.read_csv(out / "per_frequency_metrics.csv"),
                                                   {"resolution": resolution, "band": band, "statistic": statistic, "k": int(k)})
@@ -198,12 +199,12 @@ def variant_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     sys.path.insert(0, root)
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.artifacts import save_run
-    from training.ray.final_eval import per_bin_test_rows, summarize_metrics
-    from training.ray.inference_benchmark import build_config
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.artifacts import save_run
+    from benchmark.final_eval import per_bin_test_rows, summarize_metrics
+    from experiments.src.inference_benchmark import build_config
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     entry, variant, seed = spec["entry"], spec["variant"], int(spec["seed"])
@@ -275,11 +276,11 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="median-study")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources, pick_checkpoints
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources, pick_checkpoints
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

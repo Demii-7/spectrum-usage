@@ -1,6 +1,6 @@
 """The lookback median scored under TSS-LCD's own evaluation protocol (1-minute POWDER, 600-800 and 2400-2600 MHz), next to TSS-LCD.
 
-Runs INSIDE the TSS-LCD harness (``training.ray.tsslcd_authors``) so the test windows, segments, normalization, savgol filter and scoring are the
+Runs INSIDE the TSS-LCD harness (``benchmark.tsslcd``) so the test windows, segments, normalization, savgol filter and scoring are the
 harness's own: ``build_partition`` (profile 1min, scaler fit on the training rows), ``window_starts(..., CONTEXT + FUTURE, 1)`` (stride 1, consecutive
 windows) and ``score_grid`` with eval smoothing off and 6:3 centered, against both the raw target and the model target (the series smoothed by the same
 filter). Nothing is copied from the harness.
@@ -14,10 +14,10 @@ Prediction: at every origin, for horizon h, the median over the last k_h input s
 TSS-LCD rows come from the stored ``tsslcd-authors-full/`` (600-800: savgol off and centered, 5 seeds, authors' defaults) and ``tsslcd-authors-full-2400/``
 (2400-2600: savgol off and causal only, so no centered rows exist there), averaged over seeds.
 
-Runs as a Ray job on the cluster (data live on the workers); writes ``evaluation/results/tsslcd_protocol_baseline.csv`` (band, savgol, inputs, eval_smooth,
+Runs as a Ray job on the cluster (data live on the workers); writes ``paper/results/tsslcd_protocol_baseline.csv`` (band, savgol, inputs, eval_smooth,
 target, horizon, metric, value) and uploads it to ``s3://spectrum/analysis-outputs/``.
 
-    python evaluation/analysis/tsslcd_protocol_baseline.py
+    python paper/tables/tsslcd_protocol_baseline.py
 """
 from __future__ import annotations
 
@@ -29,12 +29,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-ROOT = os.environ.get("REPO_ROOT", "/workspace/spectrum-usage")
+ROOT = os.environ.get("REPO_ROOT", REPO_ROOT)
 BANDS = ("600_800", "2400_2600")
 SAVGOL = ("off", "centered", "causal")
 EVAL_SMOOTH = [(1, 1, "centered"), (6, 3, "centered"), (6, 3, "causal")]
-OUT = "evaluation/results/tsslcd_protocol_baseline.csv"
-OUT_FULL = "evaluation/results/tsslcd_protocol_baseline_fullweek.csv"
+OUT = "paper/results/tsslcd_protocol_baseline.csv"
+OUT_FULL = "paper/results/tsslcd_protocol_baseline_fullweek.csv"
 # The stored 600-800 TSS-LCD runs with savgol off and centered (``tsslcd-authors-full/``, CAMPAIGN 22.2) were scored on 9,888 windows: the test files had been synced only
 # up to 2026-11-03 18:46 UTC, 74 minutes before the end of the test week (the current data give 9,962 windows; ending the range at 18:46 reproduces 9,888 exactly).
 # To compare like with like the 600-800 median is scored on that same window set in the main CSV; the full-week version is written separately.
@@ -67,7 +67,7 @@ def band_job(band: str, savgol: str, selected: dict, test_end: str | None = None
     """One (band, savgol): both median variants under the harness protocol. Runs on a worker."""
     os.chdir(ROOT)
     sys.path.insert(0, ROOT)
-    from training.ray import tsslcd_authors as T
+    from benchmark import tsslcd as T
 
     if test_end:
         T.RANGES["test"] = (T.RANGES["test"][0], test_end)
@@ -114,7 +114,7 @@ def main() -> None:
     import ray
 
     sys.path.insert(0, ROOT)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     selected = json.loads(client.get_object(Bucket="spectrum", Key="median-study/selected_k.json")["Body"].read())

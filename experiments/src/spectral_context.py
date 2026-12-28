@@ -13,15 +13,15 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from training.ray.config import inject_parameters
-from training.ray.optional import require_ray
-from training.ray.replicate import SEEDS, _s3_filesystem, resolve_winner
-from training.ray.storage import MinIOConfig
-from training.ray.trainable import TuneReporter, run_integrated_trial
+from benchmark.tuning_config import inject_parameters
+from benchmark.optional import require_ray
+from benchmark.replicate import SEEDS, _s3_filesystem, resolve_winner
+from benchmark.storage import MinIOConfig
+from benchmark.trainable import TuneReporter, run_integrated_trial
 
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_REGIONS = ROOT / "evaluation/analysis/plan_regions_600_800.csv"
+DEFAULT_REGIONS = ROOT / "paper/results/plan_regions_600_800.csv"
 NOISE_RANGES = [[608.5, 621.5], [676.5, 690.5], [777.5, 788.5], [795.5, 799.5]]
 
 
@@ -146,7 +146,7 @@ def _test_region_metrics(
     run_directory: Path,
     region: dict[str, Any],
 ) -> dict[str, float | int]:
-    from training.common.evaluation_integrated import evaluate_one_model
+    from benchmark.evaluate import evaluate_one_model
 
     checkpoint = next((run_directory / "integrated/checkpoints").glob("*.pt"), None)
     if checkpoint is None:

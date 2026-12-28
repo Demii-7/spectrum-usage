@@ -1,11 +1,11 @@
 """Does the 4D-versus-per-receiver result depend on how the map is built? (15-minute, October test week, four core receivers)
 
 Earlier finding (``neighbor_value.py``, default IDW power-2 map): the 4D linear models are 0.10-0.29 dB worse than per-receiver 1D/2D
-linear models that see only the receiver's own history. The S2 variants of ``training.ray.spatial15`` change the map construction (IDW
+linear models that see only the receiver's own history. The S2 variants of ``experiments.src.spatial15`` change the map construction (IDW
 power 1, 2, 4, 16, linear-power interpolation, grids 5x5 and 20x20, and ordinary kriging, ``core4-krige``). This script compares the 4D
 linear models under every construction with the per-receiver models, persistence and the 4D lookback mean under the same map, on
-IDENTICAL forecast origins: the per-origin errors of the finished spatial cells (``training.ray.spatial15_origins``, prefix
-``spatial15-origin-errors-oct2026``) against the per-receiver per-origin files of ``training.ray.transfer15``.
+IDENTICAL forecast origins: the per-origin errors of the finished spatial cells (``experiments.src.spatial15_origins``, prefix
+``spatial15-origin-errors-oct2026``) against the per-receiver per-origin files of ``experiments.src.transfer15``.
 
 Per origin the error is the mean over horizons t+4/12/24/48 (15-minute steps) of the MAE over the 200 bins, averaged over the seeds
 that exist for the cell (seeds 40-44 for the base map, 40-42 for the other S2 variants, 40-44 for kriging; the lookback mean has seed
@@ -13,7 +13,7 @@ that exist for the cell (seeds 40-44 for the base map, 40-42 for the other S2 va
 the per-receiver draws (receivers resampled independently), as in ``neighbor_value.py``. An unpaired fallback from the cells'
 ``result.json`` (physical-receiver MAE, mean and seed sd) is printed next to it as a cross-check.
 
-    python evaluation/analysis/map_construction_vs_per_receiver.py [--out evaluation/results/map_construction_vs_per_receiver.csv]
+    python paper/tables/map_construction_vs_per_receiver.py [--out paper/results/map_construction_vs_per_receiver.csv]
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
 SPATIAL_PREFIX = "spatial15-tuned-oct2026"
@@ -171,7 +171,7 @@ def unpaired_cells(client) -> pd.DataFrame:
 def main() -> None:
     global ORIGIN_PREFIX, MODELS_4D, COMPARED
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="evaluation/results/map_construction_vs_per_receiver.csv")
+    parser.add_argument("--out", default="paper/results/map_construction_vs_per_receiver.csv")
     parser.add_argument("--origin-prefix", default=ORIGIN_PREFIX, help="per-origin errors prefix of the 4D cells (default: the as_evaluated readout of the paper)")
     parser.add_argument("--models", nargs="+", help="only these 4D models (default: all that exist)")
     args = parser.parse_args()

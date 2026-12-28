@@ -4,7 +4,7 @@ Standalone by design: everything comes from the durable Chameleon bucket (checkp
 the ``*_run_costs.json`` next to each one, which holds the exact model/train config) and the
 data files, so it needs no MinIO campaign state. Results go back to the bucket as CSV.
 
-    python -m training.ray.final_eval --prefixes checkpoints-oct2026 checkpoints-oct2026-r2 \
+    python -m benchmark.final_eval --prefixes checkpoints-oct2026 checkpoints-oct2026-r2 \
         --test-end 2026-11-03T20:00:00Z --output-prefix oct2026-results/final-eval
 """
 
@@ -20,10 +20,35 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from benchmark.paths import REPO_ROOT
 
-CONFIG_DIR = "training/configs/oct2026"
+CONFIG_DIR = "configs/search_spaces"
 DEFAULT_TEST_START = "2026-10-27T20:00:00Z"
 DEFAULT_TEST_END = "2026-11-03T20:00:00Z"
+
+
+# (model, representation, search-space file)
+PLAN: tuple[tuple[str, str, str], ...] = (
+    ("lookbackmean2d", "2d", "ray_tuning_linear_2d"),
+    ("lookbackmean1d", "1d", "ray_tuning_linear_1d_all_bins"),
+    ("lookbackmean4d", "4d", "ray_tuning_linear_4d"),
+    ("linearar2d", "2d", "ray_tuning_linear_2d"),
+    ("residuallinearar2d", "2d", "ray_tuning_linear_2d"),
+    ("vanillalstm", "2d", "ray_tuning_2d"),
+    ("residualvanillalstm", "2d", "ray_tuning_2d"),
+    ("lstmattn", "2d", "ray_tuning_2d"),
+    ("autoformer_csa", "2d", "ray_tuning_2d"),
+    ("temporalconvnet", "2d", "ray_tuning_2d"),
+    ("dswinlstm_i", "4d", "ray_tuning_4d"),
+    ("linearar4d", "4d", "ray_tuning_linear_4d"),
+    ("residuallinearar4d", "4d", "ray_tuning_linear_4d"),
+    ("linearar1d", "1d", "ray_tuning_linear_1d_all_bins"),
+    ("residuallinearar1d", "1d", "ray_tuning_linear_1d_all_bins"),
+    ("vanillalstm1d", "1d", "ray_tuning_vanillalstm_1d"),
+    ("residualvanillalstm", "1d", "ray_tuning_residualvanillalstm_1d"),
+    ("convlstm", "4d", "ray_tuning_4d"),
+    ("residualconvlstm", "4d", "ray_tuning_4d"),
+)
 
 
 def parse_checkpoint_key(key: str) -> dict[str, Any] | None:
@@ -36,8 +61,6 @@ def parse_checkpoint_key(key: str) -> dict[str, Any] | None:
 
 
 def config_file_for(model: str, rep: str) -> str:
-    from .campaign_all import PLAN
-
     for plan_model, plan_rep, config in PLAN:
         if plan_model == model and plan_rep == rep:
             return f"{CONFIG_DIR}/{config}.yaml"
@@ -169,8 +192,8 @@ def evaluate_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, Any
     os.chdir(args["repo_root"])
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     started = time.time()
@@ -249,7 +272,7 @@ def launch(args: argparse.Namespace) -> None:
     import pandas as pd
     import ray
 
-    from .storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or __import__("os").environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -295,7 +318,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="oct2026-results/final-eval")
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 
 

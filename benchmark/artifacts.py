@@ -14,24 +14,19 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import socket
 import subprocess
 import time
 from pathlib import Path
 from typing import Any
 
-REVISION_FILES = ("/workspace/spectrum-source-revision", "/home/cc/spectrum-source-revision")
+from benchmark.paths import REPO_ROOT
 
-
-def code_revision(repo_root: str = "/workspace/spectrum-usage") -> str:
-    """Commit of the synced source: the sync script's revision file if present, else ``git rev-parse``, else ``unknown``."""
-    for path in REVISION_FILES + (f"{repo_root}/../spectrum-source-revision",):
-        try:
-            text = Path(path).read_text().strip()
-            if text:
-                return text.splitlines()[0]
-        except OSError:
-            pass
+def code_revision(repo_root: str = REPO_ROOT) -> str:
+    """Commit of the code: ``CODE_REVISION`` if set, else ``git rev-parse``, else ``unknown``."""
+    if os.environ.get("CODE_REVISION"):
+        return os.environ["CODE_REVISION"]
     try:
         return subprocess.run(["git", "-C", repo_root, "rev-parse", "HEAD"], capture_output=True, text=True,
                               timeout=10, check=True).stdout.strip()
@@ -53,7 +48,7 @@ def artifact_keys(key_prefix: str, name: str) -> tuple[str, str]:
 
 
 def save_artifact(client, bucket: str, key_prefix: str, path: str | Path, meta: dict[str, Any] | None = None,
-                  name: str | None = None, repo_root: str = "/workspace/spectrum-usage") -> dict[str, Any]:
+                  name: str | None = None, repo_root: str = REPO_ROOT) -> dict[str, Any]:
     """Upload ``path`` and its sidecar; return ``{"weights_key", "meta_key", "bytes", "sha256"}`` or ``{"artifact_error"}``."""
     path = Path(path)
     try:
@@ -69,12 +64,12 @@ def save_artifact(client, bucket: str, key_prefix: str, path: str | Path, meta: 
 
 
 def save_run(client, bucket: str, key_prefix: str, run_dir: str | Path, config: dict[str, Any] | None = None,
-             extra: dict[str, Any] | None = None, repo_root: str = "/workspace/spectrum-usage") -> dict[str, Any]:
+             extra: dict[str, Any] | None = None, repo_root: str = REPO_ROOT) -> dict[str, Any]:
     """Upload the checkpoint(s) of an ``integrated`` training run with the resolved config and its ``run_costs``."""
     run_dir = Path(run_dir)
     meta: dict[str, Any] = {"config": config, **(extra or {})}
     try:
-        from training.common.run_costs import read_run_costs
+        from benchmark.run_costs import read_run_costs
 
         meta["run_costs"] = read_run_costs(run_dir)
     except Exception as error:

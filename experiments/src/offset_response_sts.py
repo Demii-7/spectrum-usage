@@ -5,17 +5,17 @@ in S3 with ``--discover-seeds``, so a rerun picks up newly finished seeds).
 
 Constant-offset response of STS-PredNet (4D): does the frozen spatial model carry a change of signal level through to its forecast?
 
-Same definition as ``training.ray.offset_response`` (gain = mean forecast shift / input offset, offsets -20..+20 dB, identical origins across
+Same definition as ``experiments.src.offset_response`` (gain = mean forecast shift / input offset, offsets -20..+20 dB, identical origins across
 offsets, nothing trained or fitted), for the 15-minute 4D tuning finals (``tuning/powder15_4d/<band>/4d/stsprednet/weights/seed-N``, the
 base variant ``core4-p2``: the four core receivers on the default map). A constant of c dB is added to the series of all four receivers
-(through the ``series_transform`` hook of ``training.common.spatial_ablation_eval``) before the inverse-distance-weighted maps are built,
+(through the ``series_transform`` hook of ``benchmark.spatial_ablation_eval``) before the inverse-distance-weighted maps are built,
 so the input map shifts by exactly c (the interpolation weights sum to 1); the checkpoint's own normalization is applied afterwards. The
 response is measured at the four physical receivers (forecast at the receiver's grid cell, as in the spatial evaluation), in dB.
 
 Output: ``<prefix>/<band>/<receiver>/4d/stsprednet/seed-N/summary.json`` (same record layout as the 1D/2D and direct tests, so
-``evaluation/analysis/offset_response_table.py --prefix offset-response-sts-oct2026/`` tabulates it).
+``paper/tables/offset_response_table.py --prefix offset-response-sts-oct2026/`` tabulates it).
 
-    python -m training.ray.offset_response_sts --bands 600_800 2400_2600 --seeds 40 41 42 --skip-done
+    python -m experiments.src.offset_response_sts --bands 600_800 2400_2600 --seeds 40 41 42 --skip-done
 """
 
 from __future__ import annotations
@@ -33,7 +33,8 @@ from typing import Any
 import numpy as np
 import yaml
 
-from training.ray.offset_response import OFFSETS, response_rows
+from experiments.src.offset_response import OFFSETS, response_rows
+from benchmark.paths import REPO_ROOT
 
 MODEL = "stsprednet"
 STRIDE = 4                      # default origin thinning (the response does not need every origin); disclosed in every record
@@ -107,10 +108,10 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     sys.path.insert(0, root)
     band, seed = spec["band"], int(spec["seed"])
     MODEL = spec.get("model", "stsprednet")
-    from training.common.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
-    from training.ray.powder15 import ensure_powder15
-    from training.ray.spatial15 import CORE, HORIZONS, SIX, experiment_yaml, grid_for, model_config_for, six_receiver_frame
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
+    from benchmark.powder15 import ensure_powder15
+    from experiments.src.spatial15 import CORE, HORIZONS, SIX, experiment_yaml, grid_for, model_config_for, six_receiver_frame
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     names = [SIX[n] for n in CORE]
@@ -140,7 +141,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             model_config = scratch / "models.yaml"
             model_config.write_text(yaml.safe_dump(model_config_for(meta["config"], MODEL)))
             variant = {"name": "core4-p2", "nodes": list(CORE), "grid": {}}
-            exp_path = Path(root) / "training/configs" / f".offset-sts-{os.getpid()}-{band}-{seed}.yaml"
+            exp_path = Path(root) / "configs" / f".offset-sts-{os.getpid()}-{band}-{seed}.yaml"
             exp_path.write_text(yaml.safe_dump(experiment_yaml(band, variant["nodes"], None, grid_for(variant, six_receiver_frame(root)))))
             predictions: dict[float, np.ndarray] = {}
             times = None
@@ -214,10 +215,10 @@ def main(argv=None) -> None:
     p.add_argument("--tuning-prefix", default="tuning")
     p.add_argument("--code-revision", default=None)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

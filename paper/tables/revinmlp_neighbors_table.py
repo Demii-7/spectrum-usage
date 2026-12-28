@@ -1,13 +1,13 @@
 """RevIN-MLP with neighbour inputs versus plain RevIN-MLP at the four physical receivers (15 minutes, October test week, seeds 40-42).
 
-Both are the tuned direct finals of ``training.ray.tune_direct`` (``revinmlp`` and ``revinmlp_nbr``, each with its own 16-candidate search at seed 42);
-the per-origin errors (``training.ray.origin_errors`` for plain, ``training.ray.neighbor_origin_errors`` for the neighbour model) are matched on the origin
+Both are the tuned direct finals of ``benchmark.tune_direct`` (``revinmlp`` and ``revinmlp_nbr``, each with its own 16-candidate search at seed 42);
+the per-origin errors (``experiments.src.origin_errors`` for plain, ``experiments.src.neighbor_origin_errors`` for the neighbour model) are matched on the origin
 time (and horizon, receiver, seed), so the comparison is on identical forecast times and receivers. Per seed the error per origin is the MAE over the 200
 bins; seeds are averaged per origin, then paired differences (neighbours minus plain, dB; negative = neighbours help) with a moving-block bootstrap over
 origins (block 96 = one day, 2,000 draws, seed 0), pooled over the receivers as in ``map_construction_vs_per_receiver``. ``mean_4h`` = mean over horizons
 4/12/24/48.
 
-    python evaluation/analysis/revinmlp_neighbors_table.py --out evaluation/results/revinmlp_neighbors.csv
+    python paper/tables/revinmlp_neighbors_table.py --out paper/results/revinmlp_neighbors.csv
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BANDS, CORE, HORIZONS, SEEDS = ("600_800", "2400_2600"), ("humanities", "madsen", "moran", "sagepoint"), (4, 12, 24, 48), (40, 41, 42)
 PREFIX = "origin-errors-oct2026"
@@ -52,7 +52,7 @@ def bootstrap(delta):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--out", default="evaluation/results/revinmlp_neighbors.csv")
+    p.add_argument("--out", default="paper/results/revinmlp_neighbors.csv")
     args = p.parse_args()
     client = spectrum_s3_client()
     rows = []

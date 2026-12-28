@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """3D-SwinSTB (``deepspred2d``) rows of the 36-hour spectral-context table (600-800 only; same layout and conventions as ``spectral_context_table_36h.csv``).
 
-Reads ``frequency-ablation-2026-11-classes-deepspred/deepspred2d/600_800/seed-N/h<h>/per_origin.npz`` (``training.ray.frequency_ablation_deepspred``) and reuses ``cell`` and
+Reads ``frequency-ablation-2026-11-classes-deepspred/deepspred2d/600_800/seed-N/h<h>/per_origin.npz`` (``experiments.src.frequency_ablation_deepspred``) and reuses ``cell`` and
 ``QUANTITIES`` of ``spectral_context_table_36h.py``: three-horizon mean over t+4/12/24, receivers pooled by target-bin count, seed mean, seed sd over per-seed values, interval =
 moving-block bootstrap over origins (block 96) of the seed-averaged per-origin difference, seeds behind every cell. Quantities: mae_real, all_24h (all x shift96), all_36h (all x
 shift144), N_36h / P_36h (N_only / P_only x shift144), P_only_36h on periodic and on non-periodic target bins, all_52h (all x shift210). Output files carry the suffix ``_deepspred``;
 the paper table files of fork AJ are not touched.
 
-    python evaluation/analysis/spectral_context_table_36h_deepspred.py [--out evaluation/results] [--upload]
+    python paper/tables/spectral_context_table_36h_deepspred.py [--out paper/results] [--upload]
 """
 from __future__ import annotations
 
@@ -30,10 +30,10 @@ PREFIX = "frequency-ablation-2026-11-classes-deepspred"
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--prefix", default=PREFIX)
-    ap.add_argument("--out", default="evaluation/results")
+    ap.add_argument("--out", default="paper/results")
     ap.add_argument("--upload", action="store_true")
     a = ap.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     runs = ft.list_runs(client, a.prefix)

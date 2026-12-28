@@ -2,14 +2,14 @@
 
 Sources (durable bucket):
   * ``transfer15-july-2026/{A,B,baseline}/powder/<site>/<run>/<band>/...``: the 11 core 1D/2D models, regimes A and B, and the persistence and
-    lookback-mean baselines (``training.ray.transfer_july``),
+    lookback-mean baselines (``experiments.src.transfer_july``),
   * ``transfer-all-july-2026/<regime>/powder/<site>/<run>/<band>/<rep>/<model>[/h<h>]/seed-N/``: regimes C and Cm of the 1D/2D models and the direct and
-    large models (``training.ray.transfer_all --intervals evaluation/analysis/transfer_july_intervals.csv --no-core-powder``).
+    large models (``experiments.src.transfer_all --intervals paper/results/transfer_july_intervals.csv --no-core-powder``).
 Each target counts once per (model, regime) after averaging seeds; a group's value is the mean over its targets. Groups: ``core4`` (humanities,
 madsen, moran, sagepoint) and ``other`` (guesthouse, cpg, ebc); ``--by-run`` splits the 06-28 run from the 07-03 run. Rows are printed only where
 every target of the group is scored (``complete``); incomplete groups are in the CSV.
 
-    python evaluation/analysis/transfer_july_all_table.py [--by-run] [--cache evaluation/results/transfer_july_all_raw.csv]
+    python paper/tables/transfer_july_all_table.py [--by-run] [--cache paper/results/transfer_july_all_raw.csv]
 """
 from __future__ import annotations
 
@@ -90,11 +90,11 @@ def aggregate(raw: pd.DataFrame, by_run: bool = False) -> pd.DataFrame:
 
 
 def main() -> None:
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--by-run", action="store_true")
-    parser.add_argument("--out", default="evaluation/results/transfer_july_all_regimes.csv")
+    parser.add_argument("--out", default="paper/results/transfer_july_all_regimes.csv")
     parser.add_argument("--cache", default=None)
     args = parser.parse_args()
     if args.cache and Path(args.cache).exists():

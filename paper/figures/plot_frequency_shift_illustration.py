@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Illustrate the frozen-input frequency ablation of Section 5.3: one week at one receiver, real and with the
-bins outside one region replaced by the same bins 24 or 36 hours earlier (training/common/frequency_shift.py).
+bins outside one region replaced by the same bins 24 or 36 hours earlier (experiments/src/frequency_shift.py).
 
 Raw power spectrograms in the style of plot_spectral_context_ablation.py. Plotting only: no model is run.
 
-    python evaluation/plotting/plot_frequency_shift_illustration.py \
+    python paper/figures/plot_frequency_shift_illustration.py \
         --input data/powder15/madsen-nuc1/20261025T1355Z/600_800/power_15min.csv
 """
 
@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from spectrogram_colormap import ensure_minimum_db_span
-from training.common.frequency_shift import band_frequencies, region_mask, shift_other_bins
+from experiments.src.frequency_shift import band_frequencies, region_mask, shift_other_bins
 
 FS = 7  # as in the other figures of the paper (plot_horizon_mae_october.py)
 PANELS = (("Real", 0), ("Other bins shifted 24h earlier", 96), ("Other bins shifted 36h earlier", 144))

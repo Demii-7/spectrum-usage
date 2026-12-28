@@ -16,7 +16,7 @@ METRICS = {"mae": ("mae_db", "mae_db", "dB"), "mse": ("mse_db2", "mse_db2", "dB^
 
 
 def client():
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     return spectrum_s3_client()
 

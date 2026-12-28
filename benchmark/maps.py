@@ -13,7 +13,7 @@ import zipfile
 
 import numpy as np
 
-from training.common.data_sources import (
+from benchmark.data_sources import (
     LoadedSource,
     clean_name,
     find_location,
@@ -23,7 +23,7 @@ from training.common.data_sources import (
     select_frequencies,
     _read_csv,
 )
-from training.common.preprocessing import SequenceSegment
+from benchmark.preprocessing import SequenceSegment
 
 
 def _local_xy(longitudes, latitudes, origin_lon, origin_lat):
@@ -87,7 +87,7 @@ def _map_from_sites(site_data, site_x, site_y, grid):
         # ordinary kriging with the frozen variogram in ``grid["variogram"]``: weights depend on the coordinates only (see kriging.py)
         if grid.get("power_domain", "db") != "db":
             raise ValueError("kriging interpolates in dB; power_domain must be db")
-        from training.common.kriging import kriging_weights
+        from benchmark.kriging import kriging_weights
 
         weights = kriging_weights(x, y, gx, gy, grid["variogram"])
     else:

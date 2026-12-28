@@ -15,7 +15,7 @@ the batch size that reproduces the recorded value.
 Run in the container, from the repository root:
   docker run --rm --gpus all -v "$PWD:$PWD" -v "$HOME/hf_cache:/root/.cache/huggingface" \
     -w "$PWD" -e PYTHONPATH="$PWD/models" --entrypoint python spectrum-split:latest \
-    training/SpectrumLLM/repro/verify_checkpoints.py
+    experiments/src/spectrumllm/verify_checkpoints.py
 
 Writes checkpoint_verification.json next to this script.
 """

@@ -8,8 +8,8 @@ October campaign this search does not use ASHA early stopping (trials are short 
 
 Per-trial and per-seed records go to the durable bucket as they finish, so a restart skips completed work:
 
-    python -m training.ray.tune_fixed --source electrosense --datasets spec25 --models vanillalstm:2d linearar1d:1d
-    python -m training.ray.tune_fixed --source powder15 --datasets 600_800
+    python -m benchmark.tune_fixed --source electrosense --datasets spec25 --models vanillalstm:2d linearar1d:1d
+    python -m benchmark.tune_fixed --source powder15 --datasets 600_800
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from typing import Any
 
 import pandas as pd
 import yaml
+from benchmark.paths import REPO_ROOT
 
 CAPACITIES = ("tiny", "small", "reference")
 SEARCH_SEED = 42
@@ -39,7 +40,7 @@ SOURCE_DATASETS = {"electrosense": ("spec4", "spec25", "spec151"), "powder15": (
                    "powder15_4d": ("600_800", "2400_2600")}    # 15-minute maps of the four core receivers (default IDW map, six-receiver grid frame)
 
 
-# STS-PredNet keeps its own flat config (training/STS-PredNet/train_integrated.py reads batch_size, epochs, learning_rate ... directly
+# STS-PredNet keeps its own flat config (benchmark/stsprednet/train.py reads batch_size, epochs, learning_rate ... directly
 # from the model's section). Only the recent-history (closeness) branch is enabled, with ``lc`` set to the dataset's lookback so it sees
 # the same input window as every other model; the daily and weekly branches stay off (``daily history`` is a separate experiment).
 STS_SECTION = {
@@ -54,7 +55,7 @@ STS_SECTION = {
 
 def tuning_base(model: str, rep: str) -> dict[str, Any]:
     """The October tuning config for ``model``; STS-PredNet has no entry in the campaign plan, so its section is added here."""
-    from .final_eval import config_file_for
+    from benchmark.final_eval import config_file_for
 
     if model == "stsprednet":
         base = yaml.safe_load(Path(config_file_for("residualconvlstm", "4d")).read_text())
@@ -79,7 +80,7 @@ def draw(domain, rng: random.Random):
 
 def candidate_list(spec, budget: int, rng: random.Random) -> list[dict[str, Any]]:
     """Anchors first, then random draws, de-duplicated by content, up to ``budget`` candidates."""
-    from .candidate import canonical_json
+    from benchmark.candidate import canonical_json
 
     candidates = [dict(spec.anchor(capacity)) for capacity in CAPACITIES]
     seen = {canonical_json(c) for c in candidates}
@@ -109,12 +110,12 @@ def group_prefix(root: str, source: str, dataset: str, rep: str, model: str) -> 
 # --------------------------------------------------------------------------------------- data sources
 def base_config(source: str, dataset: str, model: str, rep: str, repo_root: str, client, bucket: str):
     """(config, metric_fn): the model's tuning config pointed at the dataset, plus a test-metrics extractor."""
-    from .final_eval import config_file_for, summarize_metrics
+    from benchmark.final_eval import config_file_for, summarize_metrics
 
     base = tuning_base(model, rep)
     if source == "powder15_4d":
-        from .powder15 import CORE_NODES, HORIZONS, SPATIAL_NODES, apply_powder15_4d, ensure_powder15
-        from .spatial15 import GRID_DEFAULT, six_receiver_frame
+        from benchmark.powder15 import CORE_NODES, HORIZONS, SPATIAL_NODES, apply_powder15_4d, ensure_powder15
+        from experiments.src.spatial15 import GRID_DEFAULT, six_receiver_frame
 
         ensure_powder15(dataset, repo_root, SPATIAL_NODES)
         grid = {**GRID_DEFAULT, **six_receiver_frame(repo_root)}
@@ -125,7 +126,7 @@ def base_config(source: str, dataset: str, model: str, rep: str, repo_root: str,
             return summarize_metrics(pd.read_csv(eval_dir / "aggregate_metrics.csv").to_dict("records"))
         return config, metrics
     if source == "electrosense":
-        from .electrosense import HORIZONS, apply_dataset, ensure_dataset, standardized_from_per_frequency
+        from experiments.src.electrosense import HORIZONS, apply_dataset, ensure_dataset, standardized_from_per_frequency
 
         series_path, stats = ensure_dataset(dataset, repo_root, bucket, client)
         config = apply_dataset(base, series_path, stats, dataset, list(HORIZONS))
@@ -133,7 +134,7 @@ def base_config(source: str, dataset: str, model: str, rep: str, repo_root: str,
         def metrics(eval_dir: Path) -> dict[str, Any]:
             return standardized_from_per_frequency(pd.read_csv(eval_dir / "per_frequency_metrics.csv"), stats)
     elif source == "powder15":
-        from .powder15 import HORIZONS, apply_powder15, ensure_powder15
+        from benchmark.powder15 import HORIZONS, apply_powder15, ensure_powder15
 
         ensure_powder15(dataset, repo_root)
         config = apply_powder15(base, dataset, repo_root, list(HORIZONS))
@@ -147,13 +148,13 @@ def base_config(source: str, dataset: str, model: str, rep: str, repo_root: str,
 
 def prepared(config: dict[str, Any], source: str, model: str, parameters: dict[str, Any], seed: int):
     """Inject parameters, then re-apply the dataset's lookback/stride (bundles may carry the old lookback)."""
-    from .config import inject_parameters
+    from benchmark.tuning_config import inject_parameters
 
     injected = inject_parameters(config, model, parameters, seed=seed)
     if source == "electrosense":
-        from .electrosense import set_lookback_and_horizon
+        from experiments.src.electrosense import set_lookback_and_horizon
     else:
-        from .powder15 import set_lookback_and_horizon
+        from benchmark.powder15 import set_lookback_and_horizon
     return set_lookback_and_horizon(injected, model, None)
 
 
@@ -164,8 +165,8 @@ def apply_fixed_config(config: dict[str, Any], model: str, fixed: dict[str, Any]
     length are the dataset's, as for tuned models (a direct multi-step model emits one step per forecast step up to the longest
     horizon, e.g. 48 at 15 minutes). The seed is set last; selection by validation MAE without early stopping, as in the searches.
     """
-    from .config import inject_parameters
-    from .powder15 import set_lookback_and_horizon
+    from benchmark.tuning_config import inject_parameters
+    from benchmark.powder15 import set_lookback_and_horizon
 
     config = inject_parameters(config, model, {}, seed=seed)
     section = config[model]
@@ -182,9 +183,9 @@ def apply_fixed_config(config: dict[str, Any], model: str, fixed: dict[str, Any]
 # ------------------------------------------------------------------------------------------- workers
 def train_prepared(config: dict[str, Any], model: str, trial_dir: Path) -> dict[str, Any]:
     """Train a fully prepared config; return the validation objective and the checkpoint path (no Ray Tune)."""
-    from training.common.run_costs import read_run_costs
-    from training.common.train_integrated import train_one_model
-    from training.ray.trainable import TuneReporter
+    from benchmark.run_costs import read_run_costs
+    from benchmark.train import train_one_model
+    from benchmark.trainable import TuneReporter
 
     run_dir = trial_dir / "integrated"
     run_dir.mkdir(parents=True, exist_ok=True)
@@ -213,8 +214,8 @@ def trial_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.ray.candidate import candidate_id
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.candidate import candidate_id
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     model, rep, source, dataset, params = job["model"], job["rep"], job["source"], job["dataset"], job["parameters"]
@@ -243,8 +244,8 @@ def final_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     model, rep, source, dataset, seed = job["model"], job["rep"], job["source"], job["dataset"], int(job["seed"])
@@ -278,7 +279,7 @@ def final_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             record.update(metrics(eval_dir))
             costs = result.get("run_costs") or {}
             record["run_costs"] = {k: v for k, v in costs.items() if isinstance(v, (int, float, str, bool))}
-            from training.ray.artifacts import save_artifact
+            from benchmark.artifacts import save_artifact
 
             record.update(save_artifact(client, bucket, f"{job['prefix']}/weights/seed-{seed}", result["checkpoint"],
                                         {"config": config, "parameters": job["parameters"], "seed": seed,
@@ -318,8 +319,8 @@ def parse_models(tokens: list[str]) -> list[tuple[str, str]]:
 def launch(args: argparse.Namespace) -> None:
     import ray
 
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -375,7 +376,7 @@ def launch(args: argparse.Namespace) -> None:
             prefix = group_prefix(args.output_prefix, args.source, dataset, rep, model)
             trials_prefix = group_prefix(args.trials_prefix, args.source, dataset, rep, model) if args.trials_prefix else prefix
             candidates = candidate_list(spec, args.budget, random.Random(f"{args.source}|{dataset}|{rep}|{model}"))
-            from .candidate import candidate_id
+            from benchmark.candidate import candidate_id
 
             done = {r.get("candidate_id") for r in read_records(client, bucket, trials_prefix)
                     if r.get("kind") == "trial" and r.get("ok")}
@@ -482,7 +483,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="tuning")
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     args = parser.parse_args(argv)
     args.datasets = args.datasets or list(SOURCE_DATASETS[args.source])
     return args

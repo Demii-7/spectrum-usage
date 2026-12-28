@@ -19,7 +19,7 @@ from typing import Any, Callable
 
 import yaml
 
-from .registry import get_model_spec
+from benchmark.registry import get_model_spec
 
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
 STAGES = ("search", "replicate", "export")
@@ -117,7 +117,7 @@ def export_checkpoints(args: argparse.Namespace, fs, representation: str, experi
     """
     from ray import tune
 
-    from .storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.export_bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -152,16 +152,17 @@ def export_checkpoints(args: argparse.Namespace, fs, representation: str, experi
 
 
 def run_campaign(args: argparse.Namespace) -> None:
-    from . import lookback_mean_eval, replicate
-    from . import run as search_run
-    from .replicate import _s3_filesystem
+    from benchmark import lookback_mean_eval
+    from benchmark import replicate
+    from benchmark import run as search_run
+    from benchmark.replicate import _s3_filesystem
 
     config = yaml.safe_load(args.config.read_text(encoding="utf-8"))
     representation = str(config["data"]["representation"]).lower()
     spec = get_model_spec(args.model)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     # Credentials come from the job environment; MinIO endpoint/region from the flags.
-    from .storage import MinIOConfig
+    from benchmark.storage import MinIOConfig
 
     os.environ.update(MinIOConfig(args.bucket, args.prefix, args.endpoint).environment())
     fs = _s3_filesystem(args.endpoint)

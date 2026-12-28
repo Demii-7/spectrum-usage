@@ -1,6 +1,6 @@
 """Target-trained RevIN-MLP at COSMOS / AERPAW / ARA: the reference for the zero-shot / transferred POWDER models of ``transfer_external``.
 
-For every usable frozen target (``evaluation/analysis/transfer_external_intervals.csv``, same converted 15-minute series as the transfer
+For every usable frozen target (``paper/results/transfer_external_intervals.csv``, same converted 15-minute series as the transfer
 rows, ``data/ext15``) a direct RevIN-MLP (one model per horizon 4/12/24/48, lookback 96, the tuned POWDER winner
 ``direct-tuning/15min/<band>/revinmlp/winners.json``, so the comparison isolates the training data, not hyperparameters) is trained on the
 target's own first 60% of blocks (normalization fitted there), validated on the next 15% and scored on the last 25% (chronological; the
@@ -8,7 +8,7 @@ validation and test partitions start 96 blocks early so their windows have full 
 Persistence and the 96-step lookback mean are scored on exactly the same origins. The record keeps the first test target time, so the transfer
 rows (their per_origin.csv under ``transfer15-external-oct2026``) can be restricted to the same origins for a like-for-like comparison.
 
-    python -m training.ray.transfer_external_target_trained run --skip-done
+    python -m experiments.src.transfer_external_target_trained run --skip-done
 Records: ``<prefix>/<platform>/<site>/<run>/<band>/h<H>/seed-<S>.json`` (errors as ``...-error.json``).
 """
 from __future__ import annotations
@@ -24,12 +24,13 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 LOOKBACK = 96
 HORIZONS = (4, 12, 24, 48)
 FRACTIONS = (0.60, 0.75)           # train ends at 60%, validation at 75%, test is the rest
 PREFIX = "transfer-external-target-trained"
-INTERVALS_CSV = "evaluation/analysis/transfer_external_intervals.csv"
+INTERVALS_CSV = "paper/results/transfer_external_intervals.csv"
 
 
 def record_key(prefix: str, t: dict[str, Any], horizon: int, seed: int, failed: bool = False) -> str:
@@ -67,12 +68,12 @@ def cell_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     t, horizon, seed = job["target"], int(job["horizon"]), int(job["seed"])
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray.spectral_context_direct import tuned_params
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.transfer_external import convert, converted_path
-    from training.ray.tune_direct import build_config
-    from training.ray.tune_fixed import train_prepared
+    from benchmark.evaluate import evaluate_one_model
+    from experiments.src.spectral_context_direct import tuned_params
+    from benchmark.storage import spectrum_s3_client
+    from experiments.src.transfer_external import convert, converted_path
+    from benchmark.tune_direct import build_config
+    from benchmark.tune_fixed import train_prepared
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record = {"kind": "transfer_external_target_trained", "platform": t["platform"], "site": t["site"], "run": t["run"], "band": t["band"],
@@ -105,7 +106,7 @@ def cell_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             record[f"{k}_mae_db"], record[f"{k}_mse_db"] = float(np.mean(np.abs(err))), float(np.mean(err ** 2))
         with tempfile.TemporaryDirectory(prefix="ext-tt-") as scratch:
             result = train_prepared(config, name, Path(scratch) / "run")
-            from training.ray.artifacts import save_artifact
+            from benchmark.artifacts import save_artifact
             record.update(save_artifact(client, bucket, f"{args['prefix'].strip('/')}/weights/{t['platform']}/{t['site']}/{t['run']}/{t['band']}/h{horizon}/seed-{seed}",
                                         result["checkpoint"], meta={"model": "revinmlp", "target": t, "horizon": horizon, "seed": seed, "parameters": params}))
             eval_dir = Path(scratch) / "eval"
@@ -137,7 +138,7 @@ def cell_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -185,7 +186,7 @@ def main(argv=None) -> None:
     r.add_argument("--bucket", default=None)
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--address", default="auto")
-    r.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    r.add_argument("--repo-root", default=REPO_ROOT)
     r.set_defaults(func=cmd_run)
     args = p.parse_args(argv)
     args.func(args)

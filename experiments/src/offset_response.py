@@ -16,9 +16,9 @@ within 0.5 dB of c.
 Nothing is trained or fitted. Targets are not used. Origins are shared across offsets (they depend only on timestamps).
 
 Output: ``<prefix>/<band>/<receiver>/<rep>/<model>/seed-<n>/summary.json`` (one row per offset and horizon) and a combined CSV from
-``evaluation/analysis/offset_response_table.py``.
+``paper/tables/offset_response_table.py``.
 
-    python -m training.ray.offset_response --bands 600_800 2400_2600 --receivers humanities moran --seeds 40 41 42 --skip-done
+    python -m experiments.src.offset_response --bands 600_800 2400_2600 --receivers humanities moran --seeds 40 41 42 --skip-done
 """
 
 from __future__ import annotations
@@ -34,19 +34,20 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from benchmark.paths import REPO_ROOT
 
 OFFSETS = (-20.0, -10.0, -5.0, 5.0, 10.0, 20.0)
 HORIZONS = (1, 4, 12, 24, 48)
 STRIDE = {"2d": 4, "1d": 8}
 DIRECT_MODELS = ("revinmlp", "patchtst", "patchtst_noinorm", "patchtst_joint", "patchtst_nopatch", "dlinear", "nlinear",
-                 "linearar2d", "residuallinearar2d", "residualnonlinear2d", "deepspred2d")
-# Large direct models (isolated libraries, pretrained weights; GPU): the share of a GPU and host memory (GB) a task reserves, as in training.ray.transfer_all.
+                 "linearar2d", "residuallinearar2d", "deepspred2d")
+# Large direct models (isolated libraries, pretrained weights; GPU): the share of a GPU and host memory (GB) a task reserves, as in experiments.src.transfer_all.
 LLM_MODELS = ("ofa", "ofa_rand", "ofa_scratch", "timellm", "timeran_lp", "moment_lp")
 LLM_GPU = {"timellm": 1.0, "ofa": 0.5, "ofa_rand": 0.5, "ofa_scratch": 0.5, "timeran_lp": 0.25, "moment_lp": 0.25}
 LLM_MEMORY_GB = 24.0
 DIRECT_INTRINSIC = {**{m: "full" for m in LLM_MODELS}, "revinmlp": "full", "patchtst": "full", "patchtst_joint": "full", "patchtst_nopatch": "full", "patchtst_noinorm": "none",
                     "dlinear": "decomposition (moving-average trend)", "nlinear": "last value subtracted", "linearar2d": "none",
-                    "residuallinearar2d": "partial", "residualnonlinear2d": "partial",
+                    "residuallinearar2d": "partial", 
                     "deepspred2d": "none (encoder-decoder skip connections; inputs clipped at the rendered z range)"}                    # origins are thinned (the response does not need all 625 per receiver)
 
 
@@ -77,8 +78,8 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(root)
     sys.path.insert(0, root)
     entry, receiver, band = spec["entry"], spec["receiver"], spec["band"]
-    from training.ray import transfer15 as t15
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer15 as t15
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     label, seed = entry["model"], int(entry["seed"])
@@ -96,15 +97,16 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
         torch.set_num_threads(max(1, int(args.get("threads", 2))))
         if label in LLM_MODELS:
-            from training.ray.llm_powder import use_isolated_libs
+            from benchmark.llm_powder import use_isolated_libs
 
             use_isolated_libs()
             if label.startswith(("timeran", "moment")):
-                from training.ray.tune_direct import ensure_timeran_weights
+                from benchmark.tune_direct import ensure_timeran_weights
 
                 ensure_timeran_weights(client, bucket)
-        from training.common import transfer_1d, transfer_2d
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from experiments.src import transfer_1d
+        from experiments.src import transfer_2d
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         ensure_powder15(band, root, SPATIAL_NODES)
         meta = json.loads(client.get_object(Bucket=bucket, Key=entry["meta_key"])["Body"].read())
@@ -160,11 +162,11 @@ def main(argv=None) -> None:
     p.add_argument("--prefix", default="offset-response-oct2026")
     p.add_argument("--code-revision", default=None)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

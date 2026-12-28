@@ -12,8 +12,8 @@ cadence is irrelevant to the models, which only see the sequence. No time featur
 Metrics are reported in the data's own units ("raw") and in train-standardized units (the Time-Series-Library
 default), per horizon and averaged over horizons.
 
-    python -m training.ray.electrosense baselines
-    python -m training.ray.electrosense ours --mode rollout --seeds 40 41 42 43 44
+    python -m experiments.src.electrosense baselines
+    python -m experiments.src.electrosense ours --mode rollout --seeds 40 41 42 43 44
 """
 
 from __future__ import annotations
@@ -31,6 +31,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import yaml
+from benchmark.paths import REPO_ROOT
 
 DATASETS = {"spec4": "spec4_data.csv", "spec25": "spec25_data.csv", "spec151": "spec151_data.csv"}
 RAW_PREFIX = "datasets/electrosense-madrid"
@@ -161,7 +162,7 @@ def baseline_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import sys
 
     sys.path.insert(0, args["repo_root"])
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     result = {"dataset": job["dataset"], "model": job["kind"], "kind": "baseline"}
@@ -230,11 +231,11 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.final_eval import build_eval_config, config_file_for
-    from training.ray.fixed_train import REFERENCE_MODELS
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.final_eval import build_eval_config, config_file_for
+    from benchmark.fixed_train import REFERENCE_MODELS
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     model, rep, seed, name = job["model"], job["rep"], int(job["seed"]), job["dataset"]
@@ -266,7 +267,7 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             evaluate_one_model(config, model, eval_dir, checkpoint, skip_plots=True)
             per_freq = pd.read_csv(eval_dir / "per_frequency_metrics.csv")
             result.update(standardized_from_per_frequency(per_freq, stats))
-            from training.ray.artifacts import save_run
+            from benchmark.artifacts import save_run
 
             result.update(save_run(client, bucket, f"{args['output_prefix'].strip('/')}/weights/{name}/{rep}/{model}"
                                    f"{'/h' + str(horizon) if horizon else ''}/seed-{seed}", run_dir, config,
@@ -289,7 +290,7 @@ def ours_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
 # ------------------------------------------------------------------------------------------------ CLI
 def ours_jobs(entries, datasets, seeds, mode, horizons):
-    from training.ray.fixed_train import ONE_STEP_ONLY, REFERENCE_MODELS
+    from benchmark.fixed_train import ONE_STEP_ONLY, REFERENCE_MODELS
 
     jobs = []
     for dataset in datasets:
@@ -320,9 +321,9 @@ def expand_variants(jobs: list[dict[str, Any]], variants: list[str] | None) -> l
 def launch(args: argparse.Namespace) -> None:
     import ray
 
-    from .fixed_train import discover_models
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
+    from benchmark.fixed_train import discover_models
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -372,7 +373,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.add_argument("--bucket", default=None)
         p.add_argument("--output-prefix", default="electrosense-results")
         p.add_argument("--address", default="auto")
-        p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        p.add_argument("--repo-root", default=REPO_ROOT)
         p.add_argument("--device", default=None)
     ours = sub.choices["ours"]
     ours.add_argument("--mode", choices=("rollout", "direct"), default="rollout")

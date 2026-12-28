@@ -9,7 +9,7 @@ Baselines (all per bin, in dB):
   lookbackmean24h       the mean of the 96-step (24 h) window, constant over horizons (as the stored transfer baselines);
   same_time_yesterday   the value 96 steps (24 h) before the TARGET time (row ``origin + h - 96``, inside the lookback window);
   tuned_median          the lookback median with the per-horizon window K selected on POWDER validation for the 15-minute task
-                        (``median-study/selected_k.json``, ``15min/<band>`` ``k_per_horizon``; ``evaluation/results/baselines_all_horizons.csv``
+                        (``median-study/selected_k.json``, ``15min/<band>`` ``k_per_horizon``; ``paper/results/baselines_all_horizons.csv``
                         rows ``median, per_horizon``), rolled out step by step exactly as the pipeline's one-step ``lookbackmean2d``
                         (statistic ``median``, lower median for an even count, window slides with the predictions appended).
                         Same-band targets use their band's K; the cross-band targets (800-1000, 5725-5925 MHz) have no own selection
@@ -17,8 +17,8 @@ Baselines (all per bin, in dB):
 
 Outputs: ``transfer-ncar-2026-11/item1/<target_key>/<baseline>/{summary.json, forecasts.npz, per_bin.csv}`` (``ncar_cells`` formats).
 
-    python -m training.ray.ncar_baselines run --skip-done
-    python -m training.ray.ncar_baselines table      # transfer_baselines.csv, index and the verification against stored baselines
+    python -m experiments.src.transfer_baselines run --skip-done
+    python -m experiments.src.transfer_baselines table      # transfer_baselines.csv, index and the verification against stored baselines
 """
 
 from __future__ import annotations
@@ -35,6 +35,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-ncar-2026-11/item1"
 LOOKBACK, HORIZONS = 96, (1, 4, 12, 24, 48)
@@ -46,9 +47,9 @@ METRICS = ("mae_db", "mse_db2", "rmse_db", "mape_linear_pct", "mape_dbm_pct")
 # ----------------------------------------------------------------------------------------- targets
 def all_targets(root: str) -> list[dict[str, Any]]:
     """Every target with its group name; the crossband table's bands are registered by ``transfer_crossband`` at import."""
-    from training.ray import ncar_cells as nc
-    from training.ray import transfer_all as ta
-    from training.ray import transfer_crossband as tc  # noqa: F401  (registers 800_1000 and 5725_5925)
+    from experiments.src import transfer_cells as nc
+    from experiments.src import transfer_all as ta
+    from experiments.src import transfer_crossband as tc  # noqa: F401  (registers 800_1000 and 5725_5925)
 
     bands = ["600_800", "2400_2600"]
     out = []
@@ -112,7 +113,7 @@ def selected_k(client, bucket: str) -> dict[str, dict[int, int]]:
 
 # ------------------------------------------------------------------------------------------- worker
 def cell_base(t: dict[str, Any], name: str) -> str:
-    from training.ray import transfer_all as ta
+    from experiments.src import transfer_all as ta
 
     return f"{PREFIX}/{ta.target_key(t)}/{name}"
 
@@ -121,14 +122,14 @@ def job(t: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.ray import transfer_crossband as tc
+    from experiments.src import transfer_crossband as tc
 
     tc.register_bands()
-    from training.common import transfer_2d
-    from training.ray import ncar_cells as nc
-    from training.ray import transfer15 as t15
-    from training.ray import transfer_all as ta
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_2d
+    from experiments.src import transfer_cells as nc
+    from experiments.src import transfer15 as t15
+    from experiments.src import transfer_all as ta
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record: dict[str, Any] = {"target": ta.target_key(t), "group": t["group"]}
@@ -197,7 +198,7 @@ def exists(client, bucket: str, key: str) -> bool:
 def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -211,7 +212,7 @@ def cmd_run(a: argparse.Namespace) -> None:
     if a.groups:
         tgts = [t for t in tgts if t["group"] in a.groups]
     if a.targets:
-        from training.ray import transfer_all as ta
+        from experiments.src import transfer_all as ta
 
         tgts = [t for t in tgts if any(s in ta.target_key(t) for s in a.targets)]
     if a.skip_done:   # the last baseline written per target is the persistence... check all four names via the summary of lookbackmean24h and a median
@@ -246,7 +247,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 def cmd_table(a: argparse.Namespace) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -341,7 +342,7 @@ def verify(client, bucket: str, summaries) -> pd.DataFrame:
         except Exception:
             rows.append({"check": "origins", "group": d["group"], "target": tk, "stored_key": cand, "found": False})
             continue
-        from training.ray import ncar_cells as nc
+        from experiments.src import transfer_cells as nc
 
         mats = nc.load_npz(client.get_object(Bucket=bucket, Key=k.rsplit("/", 1)[0] + "/forecasts.npz")["Body"].read())
         ours = pd.to_datetime(mats[4]["origin"], unit="s", utc=True).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -367,7 +368,7 @@ def main(argv=None) -> None:
     for s in (r, t):
         s.add_argument("--bucket", default=None)
         s.add_argument("--address", default="auto")
-        s.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     os.chdir(a.repo_root)

@@ -6,7 +6,7 @@ is sd / sqrt(n) with the sample sd (n - 1); it measures seed-to-seed variation o
 A BERT run is flagged ``collapsed`` when its MSE exceeds ``--collapse-factor`` times the median of its cell's seeds (the documented BERT
 training collapse); the table reports every seed and the count of flagged ones so the choice of excluding them stays visible.
 
-    python evaluation/analysis/es_reproduction_table.py --out evaluation/results/es_reproduction_table.csv
+    python paper/tables/es_reproduction_table.py --out paper/results/es_reproduction_table.csv
 """
 from __future__ import annotations
 

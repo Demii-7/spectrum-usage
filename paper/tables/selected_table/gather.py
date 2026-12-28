@@ -1,6 +1,6 @@
 import sys, os, json, io, csv, re
 sys.path.insert(0, "/workspace/spectrum-usage"); os.chdir("/workspace/spectrum-usage")
-from training.ray.storage import spectrum_s3_client
+from benchmark.storage import spectrum_s3_client
 from concurrent.futures import ThreadPoolExecutor
 c = spectrum_s3_client()
 def ls(p):

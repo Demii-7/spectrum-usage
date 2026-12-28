@@ -1,6 +1,6 @@
 """Frozen-input frequency ablation: do the trained 15-minute models use the frequency bins outside the region they forecast? (evaluation only)
 
-Same idea as ``training.ray.neighbor_ablation`` (neighbouring receivers), for frequency. The trained model is FROZEN, nothing is retrained or
+Same idea as ``experiments.src.neighbor_ablation`` (neighbouring receivers), for frequency. The trained model is FROZEN, nothing is retrained or
 fitted; only the test inputs change. For each non-noise region of the band's plan (13 at 600-800, 5 at 2400-2600) the input window of every
 bin OUTSIDE the region is replaced by the same bin shifted in time
 
@@ -20,7 +20,7 @@ per trained horizon); the four core receivers' October test week, stride 1.
 Output per (model, band, seed[, horizon]): ``<prefix>/<model>/<band>/seed-N[/h<h>]/per_origin.npz`` (per receiver, region and mode the per-origin, per-horizon
 mean absolute error over the region's bins; origin times and start rows; the real-mode per-bin errors over the origins whose lookback lies inside the test week, for the identity check) and ``summary.json``.
 
-    python -m training.ray.frequency_ablation --models revinmlp residuallinearar2d vanillalstm --seeds 42 --skip-done --gpu-fraction 0.1
+    python -m experiments.src.frequency_ablation --models revinmlp residuallinearar2d vanillalstm --seeds 42 --skip-done --gpu-fraction 0.1
 """
 
 from __future__ import annotations
@@ -37,13 +37,14 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from benchmark.paths import REPO_ROOT
 
 HORIZONS = (4, 12, 24, 48)
 RECEIVERS = ("humanities", "madsen", "moran", "sagepoint")
 MODES = (("real", 0), ("shift96", 96), ("shift210", 210))
 ROLLED = ("linearar2d", "residuallinearar2d", "vanillalstm", "residualvanillalstm", "lstmattn", "temporalconvnet", "autoformer_csa")
-DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "itransformer", "nlinear", "dlinear")
-PLANS = {"600_800": "evaluation/analysis/plan_regions_600_800.csv", "2400_2600": "evaluation/analysis/plan_regions_2400_2600.csv"}
+DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
+PLANS = {"600_800": "paper/results/plan_regions_600_800.csv", "2400_2600": "paper/results/plan_regions_2400_2600.csv"}
 CONTROLS = ("revinmlp", "linearar2d", "residuallinearar2d")        # per-bin / separate-weights models: no cross-bin path, must be unaffected
 
 
@@ -71,7 +72,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     direct = entry.get("source") == "direct"
     horizons = [int(entry["horizon"])] if direct else list(HORIZONS)
     base = out_base(args["prefix"], entry)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record: dict[str, Any] = {"kind": "frequency_ablation", "band": band, "model": label, "seed": seed, "rep": "2d", "source": entry.get("source"),
@@ -82,14 +83,14 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         import torch
 
         torch.set_num_threads(max(1, int(args.get("threads", 2))))
-        from training.common import transfer_2d as module
-        from training.common.evaluation_integrated import calculate_errors_and_export_arrays, evaluation_parameters
-        from training.common.forecasting import forecast
-        from training.common.frequency_shift import band_frequencies, region_errors, region_mask, shift_other_bins
-        from training.common.model_factory import build_model
-        from training.common.windowing import make_window_batch_array
-        from training.ray import transfer15 as t15
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from experiments.src import transfer_2d as module
+        from benchmark.evaluate import calculate_errors_and_export_arrays, evaluation_parameters
+        from benchmark.forecasting import forecast
+        from experiments.src.frequency_shift import band_frequencies, region_errors, region_mask, shift_other_bins
+        from benchmark.model_factory import build_model
+        from benchmark.windowing import make_window_batch_array
+        from experiments.src import transfer15 as t15
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         ensure_powder15(band, root, SPATIAL_NODES)
         meta = json.loads(client.get_object(Bucket=bucket, Key=entry["meta_key"])["Body"].read())
@@ -199,11 +200,11 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="frequency-ablation-2026-11")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

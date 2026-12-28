@@ -1,10 +1,10 @@
-"""Summarize the constant-offset response test (``training.ray.offset_response``) from the durable bucket.
+"""Summarize the constant-offset response test (``experiments.src.offset_response``) from the durable bucket.
 
 Reads ``offset-response-oct2026/<band>/<receiver>/<rep>/<model>/seed-N/summary.json`` and prints, per band and model, the gain
 (forecast shift / input offset) at several offsets and horizons, averaged over seeds and receivers. Gain 1 = the level is carried through
 exactly, 0 = ignored. Also writes the long CSV (one row per run x offset x horizon).
 
-    python evaluation/analysis/offset_response_table.py [--horizon 12] [--out evaluation/results/offset_response.csv]
+    python paper/tables/offset_response_table.py [--horizon 12] [--out paper/results/offset_response.csv]
 """
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 PREFIX = "offset-response-oct2026/"
 
@@ -41,7 +41,7 @@ def load(bucket: str = "spectrum", prefix: str = PREFIX) -> pd.DataFrame:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--horizon", type=int, default=12)
-    parser.add_argument("--out", default="evaluation/results/offset_response.csv")
+    parser.add_argument("--out", default="paper/results/offset_response.csv")
     parser.add_argument("--prefix", default=PREFIX, help="offset-response-direct-oct2026/ for the direct models (one checkpoint per trained horizon)")
     args = parser.parse_args()
     frame = load(prefix=args.prefix)

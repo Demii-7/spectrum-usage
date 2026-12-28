@@ -5,9 +5,9 @@ Per result set (1 minute 600-800 authors' defaults and tuned winner; 1 minute 24
 parameter counts of the three networks, the training seconds per stage and per epoch, the total wall seconds of a run, the inference seconds for all test windows
 and per window, and the numbers of training and test windows. Also the search: the 16 candidates (the authors' defaults first), the winner and the validation
 objective of the defaults and of the winner (``tuning/tsslcd_authors/...``). Hardware is not recorded in the records (the runs shared GPUs): do not quote a GPU model.
-Writes ``evaluation/results/tsslcd_config_timings.csv`` and ``tsslcd_search_winners.csv``.
+Writes ``paper/results/tsslcd_config_timings.csv`` and ``tsslcd_search_winners.csv``.
 
-    python evaluation/analysis/tsslcd_config_table.py
+    python paper/tables/tsslcd_config_table.py
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 SETS = [("1min", "600_800", "authors defaults", "tsslcd-authors-full"), ("1min", "600_800", "tuned winner", "tsslcd-authors-tuned"),
         ("1min", "2400_2600", "authors defaults", "tsslcd-authors-full-2400"),
@@ -60,7 +60,7 @@ def main() -> None:
                      "inference_seconds_all_test_windows": m(lambda r: r["inference_seconds"]),
                      "inference_ms_per_window": 1000 * m(lambda r: r["inference_seconds"] / max(r["test_windows"], 1)),
                      "wall_seconds_run": m(lambda r: r["wall_seconds"]), "device": r0.get("device")})
-    pd.DataFrame(rows).to_csv("evaluation/results/tsslcd_config_timings.csv", index=False)
+    pd.DataFrame(rows).to_csv("paper/results/tsslcd_config_timings.csv", index=False)
     srows = []
     for res, band, prefix in SEARCHES:
         trials = []
@@ -75,7 +75,7 @@ def main() -> None:
         srows.append({"resolution": res, "band": band, "trials_ok": len(ok), "objective_defaults": defaults["objective"] if defaults else None,
                       "objective_winner": win["objective"], "winner_id": win["candidate_id"], **{f"winner_{k}": v for k, v in win["parameters"].items()},
                       "objective_worst": max(t["objective"] for t in ok), "trial_seconds_mean": float(np.mean([t["wall_seconds"] for t in ok]))})
-    pd.DataFrame(srows).to_csv("evaluation/results/tsslcd_search_winners.csv", index=False)
+    pd.DataFrame(srows).to_csv("paper/results/tsslcd_search_winners.csv", index=False)
     pd.set_option("display.width", 250, "display.max_columns", 40)
     print(pd.DataFrame(rows).T.to_string()); print(); print(pd.DataFrame(srows).T.to_string())
 

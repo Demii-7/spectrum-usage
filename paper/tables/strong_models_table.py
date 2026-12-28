@@ -14,13 +14,13 @@ import pandas as pd
 import part1_per_horizon as p1
 from part1_common import listing, read_all, record_rows, summarize
 
-MODELS = ("revinmlp", "revinmlp_mix", "itransformer", "patchtst")
+MODELS = ("revinmlp", "revinmlp_mix", "patchtst")
 HS = (4, 12, 24, 48)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--out", default="evaluation/results/strong_models_15min.csv")
+    ap.add_argument("--out", default="paper/results/strong_models_15min.csv")
     ap.add_argument("--upload", action="store_true")
     a = ap.parse_args()
     c = p1.client()

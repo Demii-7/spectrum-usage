@@ -6,7 +6,7 @@
 (2) Per bin: the pooled per-bin error of the recomputed errors against ``rescored/per-bin/...`` (stored per-bin table), for the origin set that the stored table uses:
     direct models score every trained horizon on the windows valid for THAT horizon, rolled-out models on one set for all horizons.
 
-    python evaluation/analysis/frequency_ablation_identity.py --prefix frequency-ablation-2026-11-classes --out evaluation/results/frequency_ablation_identity.csv
+    python paper/tables/frequency_ablation_identity.py --prefix frequency-ablation-2026-11-classes --out paper/results/frequency_ablation_identity.csv
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 RECEIVERS = ("humanities", "madsen", "moran", "sagepoint")
-DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "itransformer", "nlinear", "dlinear", "linearar2d", "residuallinearar2d")
+DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear", "linearar2d", "residuallinearar2d")
 
 
 def get(client, key):
@@ -31,12 +31,12 @@ def get(client, key):
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--prefix", default="frequency-ablation-2026-11-classes")
-    ap.add_argument("--models", nargs="+", default=["revinmlp", "dlinear", "nlinear", "patchtst", "patchtst_joint", "revinmlp_mix", "itransformer"])
+    ap.add_argument("--models", nargs="+", default=["revinmlp", "dlinear", "nlinear", "patchtst", "patchtst_joint", "revinmlp_mix"])
     ap.add_argument("--bands", nargs="+", default=["600_800", "2400_2600"])
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--out", default="evaluation/results/frequency_ablation_identity.csv")
+    ap.add_argument("--out", default="paper/results/frequency_ablation_identity.csv")
     a = ap.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     rows = []

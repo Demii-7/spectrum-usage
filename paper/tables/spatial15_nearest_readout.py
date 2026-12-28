@@ -4,7 +4,7 @@
 The paper's receiver errors read the forecast map with an IDW-weighted mean over ALL grid cells (``sample_forecast_grid``, the grid's own power;
 kriging maps are read with power 2). ``smoothing_diagnostics.py`` shows that this read-out alone loses 0.46 dB (600-800) and 0.65 dB (2400-2600) on
 the default map even for a perfect forecaster. Here the finished linear 4D cells are re-scored with the nearest-grid-node readout
-(``--readout nearest_cell`` of ``training.ray.spatial15_origins``; per-origin errors under the new S3 prefix
+(``--readout nearest_cell`` of ``experiments.src.spatial15_origins``; per-origin errors under the new S3 prefix
 ``spatial15-origin-errors-oct2026-nearest``) and, for identical origins and MSE, with the as-evaluated readout re-run under
 ``spatial15-origin-errors-oct2026-asevaluated`` (the existing ``spatial15-origin-errors-oct2026`` holds MAE only).
 
@@ -150,11 +150,11 @@ def ranking_text(paired: pd.DataFrame, model: str) -> list[str]:
 
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--out", default="evaluation/results/spatial15_nearest_readout")
+    p.add_argument("--out", default="paper/results/spatial15_nearest_readout")
     p.add_argument("--models", nargs="+", default=["linearar4d"])
     p.add_argument("--upload", action="store_true")
     a = p.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     long_rows, paired = [], []

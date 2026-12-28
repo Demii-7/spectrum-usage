@@ -1,17 +1,17 @@
 """Per-origin errors of the finished 15-minute spatial cells (evaluation only), so map constructions can be compared on identical origins.
 
-``training.ray.spatial15`` keeps only aggregate metrics for each cell. For a finished cell ``<prefix>/<band>/<variant>/<model>/seed-N``
+``experiments.src.spatial15`` keeps only aggregate metrics for each cell. For a finished cell ``<prefix>/<band>/<variant>/<model>/seed-N``
 this job downloads its saved weights (the base variant ``core4-p2`` of a tuned model falls back to the tuning final of the same seed),
 rebuilds the variant's maps (its grid, with the frozen variogram for ``core4-krige``), runs the ``geometry_correct`` condition of
-``training.common.spatial_ablation_eval.evaluate_condition`` on the four core receivers, and keeps per-origin, per-horizon mean
+``benchmark.spatial_ablation_eval.evaluate_condition`` on the four core receivers, and keeps per-origin, per-horizon mean
 absolute error (over the 200 bins) at each receiver with the origin times:
 
     <output-prefix>/<band>/<variant>/<model>/seed-N/per_origin.npz     keys: horizons, "<receiver>|times", "<receiver>|mae" (N, H)
     <output-prefix>/<band>/<variant>/<model>/seed-N/summary.json
 
-CPU only. ``evaluation/analysis/map_construction_vs_per_receiver.py`` reads these files.
+CPU only. ``paper/tables/map_construction_vs_per_receiver.py`` reads these files.
 
-    python -m training.ray.spatial15_origins --bands 600_800 2400_2600 --models linearar4d residuallinearar4d lookbackmean4d --skip-done
+    python -m experiments.src.spatial15_origins --bands 600_800 2400_2600 --models linearar4d residuallinearar4d lookbackmean4d --skip-done
 """
 
 from __future__ import annotations
@@ -28,6 +28,7 @@ from typing import Any
 
 import numpy as np
 import yaml
+from benchmark.paths import REPO_ROOT
 
 SEEDS_PER_MODEL = {"lookbackmean4d": (42,)}                             # every other model: seeds 40-44 (a seed without saved weights fails cleanly)
 GPU_MODELS = ("dswinlstm_i", "stsprednet", "residualconvlstm")           # too slow to score 672 origins on the CPU
@@ -62,11 +63,11 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.common.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
-    from training.ray.powder15 import ensure_powder15
-    from training.ray.spatial15 import (CORE, HORIZONS, SIX, experiment_yaml, grid_for, load_variogram, model_config_for,
+    from benchmark.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
+    from benchmark.powder15 import ensure_powder15
+    from experiments.src.spatial15 import (CORE, HORIZONS, SIX, experiment_yaml, grid_for, load_variogram, model_config_for,
                                         six_receiver_frame, variants)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     band, variant_name, model, seed = spec["band"], spec["variant"], spec["model"], int(spec["seed"])
@@ -100,7 +101,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                 record["weights_key"] = key
             model_config = scratch / "models.yaml"
             model_config.write_text(yaml.safe_dump(model_yaml))
-            exp_path = Path(root) / "training/configs" / f".s15origins-{os.getpid()}-{variant_name}-{model}-{seed}.yaml"
+            exp_path = Path(root) / "configs" / f".s15origins-{os.getpid()}-{variant_name}-{model}-{seed}.yaml"
             exp_path.write_text(yaml.safe_dump(experiment_yaml(band, list(variant["nodes"]), None, grid)))
             try:
                 out = scratch / "out"
@@ -169,13 +170,13 @@ def main(argv=None) -> None:
     p.add_argument("--readout", choices=("as_evaluated", "nearest_cell", "sharp"), default="as_evaluated",
                    help="how the forecast map is read at the receivers (default: as in the paper; any other value needs its own --output-prefix)")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if args.readout != "as_evaluated" and args.output_prefix.strip("/") == "spatial15-origin-errors-oct2026":
         p.error("a non-default --readout needs its own --output-prefix (never write over the as_evaluated per-origin errors)")
     sys.path.insert(0, args.repo_root)
-    from training.ray.spatial15 import variants as s2_variants
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.spatial15 import variants as s2_variants
+    from benchmark.storage import spectrum_s3_client
 
     s2_names = {v["name"] for v in s2_variants(["s2", "solo"])}   # solo-<receiver> maps too (they were silently dropped: 39.57)
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

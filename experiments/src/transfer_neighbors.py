@@ -12,14 +12,14 @@ removes them again). Plain RevIN-MLP (``direct-tuning/15min/<band>/revinmlp``, s
 Windows: the transfer windows of the target (``transfer_2d.target_window_starts``, lookback 96, origins with a full 48-step future, October test
 week), kept where all four core receivers and the target have every timestamp of the window and the forecast row (one window set per target and
 band, shared by both neighbour choices and the plain model; the dropped count is in the record). Check rows (``insample-check``): the core four in
-their trained slots on the origins of ``training.ray.neighbor_origin_errors`` (max horizon = trained horizon), to compare with
+their trained slots on the origins of ``experiments.src.neighbor_origin_errors`` (max horizon = trained horizon), to compare with
 ``origin-errors-oct2026``.
 
 Outputs: ``transfer-ncar-2026-11/item8/<band>/<target>/<model>[/<choice>]/h<h>/seed-N/{forecasts.npz, per_bin.csv}`` (``ncar_cells`` layout)
 and one record per (band, horizon, seed) ``transfer-ncar-2026-11/item8/<band>/records/h<h>-seed-N.json``.
 
-    python -m training.ray.ncar_neighbors run --skip-done
-    python -m training.ray.ncar_neighbors table --out evaluation/results/transfer_revinmlp_neighbors.csv     # anywhere with S3 access
+    python -m experiments.src.transfer_neighbors run --skip-done
+    python -m experiments.src.transfer_neighbors table --out paper/results/transfer_revinmlp_neighbors.csv     # anywhere with S3 access
 """
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-ncar-2026-11/item8"
 SLOTS = ("humanities", "madsen", "moran", "sagepoint")        # training order of the neighbour model (data.files, concat: columns)
@@ -67,7 +68,7 @@ def arrangements(root: str, target: str) -> dict[str, dict[str, Any]]:
 
 
 def load_frame(root: str, band: str, receiver: str):
-    from training.ray.origin_errors import load_source
+    from experiments.src.origin_errors import load_source
 
     task, source = load_source(root, "15min", band, receiver)
     return task, source, pd.DataFrame(np.asarray(source.data, dtype=np.float64), index=pd.DatetimeIndex(source.timestamps))
@@ -75,7 +76,7 @@ def load_frame(root: str, band: str, receiver: str):
 
 def window_origins(task, source, common: pd.DatetimeIndex, gap: np.ndarray, max_h: int) -> tuple[np.ndarray, int]:
     """Positions in ``common`` of the last input row of each kept transfer window of this receiver, and the dropped count."""
-    from training.common import transfer_2d
+    from experiments.src import transfer_2d
 
     starts = transfer_2d.target_window_starts(source.timestamps, source.segments, lookback=LOOKBACK, max_horizon=max_h, stride=1,
                                               target_start=task.target_start, target_end=task.target_end)
@@ -99,8 +100,8 @@ def predict(model, windows: np.ndarray, horizon: int, device) -> np.ndarray:
 def load_final(client, bucket: str, model: str, band: str, horizon: int, seed: int):
     import torch
 
-    from training.common.model_factory import build_model
-    from training.ray.tune_direct import final_key, group
+    from benchmark.model_factory import build_model
+    from benchmark.tune_direct import final_key, group
 
     final = json.loads(client.get_object(Bucket=bucket, Key=final_key(group("direct-tuning", "15min", band, model), horizon, seed))["Body"].read())
     if not final.get("ok") or "weights_key" not in final:
@@ -124,8 +125,8 @@ def job(band: str, horizon: int, seed: int, args: dict[str, Any]) -> dict[str, A
     sys.path.insert(0, root)
     import torch
 
-    from training.ray import ncar_cells
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_cells as ncar_cells
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     torch.set_num_threads(2)
@@ -209,7 +210,7 @@ def job(band: str, horizon: int, seed: int, args: dict[str, Any]) -> dict[str, A
 def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
 
@@ -236,8 +237,8 @@ def cmd_run(a: argparse.Namespace) -> None:
 
 
 def cmd_table(a: argparse.Namespace) -> None:
-    from training.ray import ncar_cells
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_cells as ncar_cells
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     rows = []
@@ -285,12 +286,12 @@ def main(argv=None) -> None:
         s.add_argument("--gpu-fraction", type=float, default=0.0)
         s.add_argument("--max-parallel", type=int, default=4)
         s.add_argument("--skip-done", action="store_true")
-        s.add_argument("--out", default="evaluation/results/transfer_revinmlp_neighbors.csv")
+        s.add_argument("--out", default="paper/results/transfer_revinmlp_neighbors.csv")
         s.add_argument("--prefix", default=PREFIX)
         s.add_argument("--bucket", default=None)
         s.add_argument("--code-revision", default=None)
         s.add_argument("--address", default="auto")
-        s.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     a.bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

@@ -5,7 +5,7 @@ For one region (a set of bins) the inputs of every OTHER bin are replaced by the
     shift96    24 hours at 15 minutes (96 steps): keeps each other bin's level, statistics and daily phase, loses its co-movement with the region
     shift210   52.5 hours (210 steps): also breaks the daily phase
 
-The shift wraps around the series (``np.roll``), as ``training.ray.neighbor_ablation`` does for the neighbouring receivers; windows whose history starts
+The shift wraps around the series (``np.roll``), as ``experiments.src.neighbor_ablation`` does for the neighbouring receivers; windows whose history starts
 before row ``shift`` therefore contain wrapped rows (the first ``shift`` origins at most), which the analysis can exclude.
 """
 
@@ -62,7 +62,7 @@ def region_errors(prediction: np.ndarray, target: np.ndarray, in_region: np.ndar
 
 
 # --------------------------------------------------------------------------------------------- periodicity-crossed disturbances
-# (evaluation/results/bin_periodicity_classes.csv; brief_periodicity_frequency_ablation.md). Existing functions above are unchanged.
+# (paper/results/bin_periodicity_classes.csv; brief_periodicity_frequency_ablation.md). Existing functions above are unchanged.
 CLASS_SETS = ("all", "P_only", "N_only", "noise_only")
 DISTURBANCES = ("shift96", "shift192", "shift144", "shift210", "level")
 SHIFT_STEPS = {"shift96": 96, "shift192": 192, "shift144": 144, "shift210": 210}      # 24 h, 48 h, 36 h (12 h out of phase), 52.5 h

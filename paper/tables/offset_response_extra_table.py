@@ -1,7 +1,7 @@
 """Offset-response test of Residual ConvLSTM, DSwinLSTM-I and TSS-LCD (15-minute frozen checkpoints), from ``offset-extra-2026-11/``.
 
-Reads every ``offset-extra-2026-11/<model>/<band>/<receiver>/seed-N/summary.json`` (written by ``training.ray.offset_response_sts --layout model-first`` and
-``training.ray.tsslcd_authors --eval-only --input-offsets``) and writes
+Reads every ``offset-extra-2026-11/<model>/<band>/<receiver>/seed-N/summary.json`` (written by ``experiments.src.offset_response_sts --layout model-first`` and
+``benchmark.tsslcd --eval-only --input-offsets``) and writes
 
 * ``offset_response_extra.csv``: one row per model x band x receiver x seed x offset x horizon, the columns of ``offset_response_sts.csv``
   (band, receiver, rep, model, seed, intrinsic, offset_db, horizon, mean_shift_db, gain, gain_sd, share_within_0p5_db, n_values);
@@ -10,7 +10,7 @@ Reads every ``offset-extra-2026-11/<model>/<band>/<receiver>/seed-N/summary.json
 * per horizon (stdout; the runner redirects it to ``offset_response_extra_h<h>.txt``): per band and model the mean gain per offset, the mean over offsets, the min and
   max gain over receivers, seeds and offsets, and the number of seeds. Gain 1 = the level is carried through exactly, 0 = ignored.
 
-    python evaluation/analysis/offset_response_extra_table.py --horizon 12 [--out evaluation/results/offset_response_extra.csv]
+    python paper/tables/offset_response_extra_table.py --horizon 12 [--out paper/results/offset_response_extra.csv]
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 PREFIX = "offset-extra-2026-11/"
 
@@ -51,7 +51,7 @@ def load(bucket: str = "spectrum", prefix: str = PREFIX) -> tuple[pd.DataFrame, 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--horizon", type=int, default=12)
-    parser.add_argument("--out", default="evaluation/results/offset_response_extra.csv")
+    parser.add_argument("--out", default="paper/results/offset_response_extra.csv")
     parser.add_argument("--prefix", default=PREFIX)
     args = parser.parse_args()
     frame, checks = load(prefix=args.prefix)

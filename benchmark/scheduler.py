@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 
-from .optional import require_ray
+from benchmark.optional import require_ray
 
 
 @dataclass(frozen=True)

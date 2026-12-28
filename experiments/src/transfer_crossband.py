@@ -7,7 +7,7 @@ a refitted normalizer, or a footnote). Nothing here has been run beyond a one-ce
 
 What is measured: a checkpoint trained on 600-800 MHz or 2400-2600 MHz (200 bins) is applied bin-by-bin, by position, to the 200 bins of a new
 band (all four source/target pairs). The model never sees a frequency axis, so this scores only whether temporal structure learned on one band
-carries to another, not any knowledge of the new band's spectrum. Regimes (``training.common.transfer_regimes``):
+carries to another, not any knowledge of the new band's spectrum. Regimes (``experiments.src.transfer_regimes``):
   A   frozen weights and the checkpoint's own per-bin source statistics (a diagnostic here: the statistics belong to other bins);
   B   per-window centering (the lookback mean of each window and bin removed before prediction, added back); the planned headline regime;
   C   (``--regime-c``) causal normalizer refit from the 24 h before the first scored origin, mean and std (Cm: mean only).
@@ -24,16 +24,16 @@ Caveats that go with any result:
     gaps above 10 minutes in that run (longest segment 21 h, no origin) and is excluded by the freeze rules;
   * combined site-and-band shifts are absent: the site is POWDER throughout, so this isolates the band change.
 
-Targets are frozen before any model is scored (``freeze``), by the rules of ``training.ray.transfer_external``: longest segment with no raw gap above
+Targets are frozen before any model is scored (``freeze``), by the rules of ``experiments.src.transfer_external``: longest segment with no raw gap above
 10 minutes, core 15-minute conversion, scored interval starting 24 h after the first block, at least 96 origins, one shared set of origins per
 target. Converted files go to ``data/ext15/powder/<site>/<run>/<band>/`` (distinct from the same-band July conversions).
 
 Outputs: ``<prefix>/from-<source band>/<regime>/powder/<site>/<run>/<target band>/<rep>/<model>[/h<h>]/seed-N/{summary.json, per_origin.csv}``
 (identical layout to ``transfer_all`` under a per-source-band prefix) and baselines ``<prefix>/baseline/powder/<site>/<run>/<target band>/<name>/``.
 
-    python -m training.ray.transfer_crossband freeze
-    python -m training.ray.transfer_crossband run --skip-done                      # regimes A and B
-    python -m training.ray.transfer_crossband run --skip-done --regime-c           # also C and Cm
+    python -m experiments.src.transfer_crossband freeze
+    python -m experiments.src.transfer_crossband run --skip-done                      # regimes A and B
+    python -m experiments.src.transfer_crossband run --skip-done --regime-c           # also C and Cm
 """
 
 from __future__ import annotations
@@ -48,16 +48,17 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 CROSS_BANDS = {"800_1000": (800.0, 1000.0), "5725_5925": (5725.0, 5925.0)}
 SOURCE_BANDS = ("600_800", "2400_2600")
-INTERVALS_CSV = "evaluation/analysis/transfer_crossband_intervals.csv"
+INTERVALS_CSV = "paper/results/transfer_crossband_intervals.csv"
 PREFIX = "transfer-crossband-july-2026"
 RUN_DAY = "20260703"
 NODES = ("humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1", "guesthouse-nuc1", "cpg-nuc1", "ebc-nuc1")
 LOOKBACK = 96
 
-from training.ray import transfer_external as te  # noqa: E402
+from experiments.src import transfer_external as te  # noqa: E402
 
 
 
@@ -90,7 +91,7 @@ def source_target_pairs(source_bands=SOURCE_BANDS, target_bands=tuple(CROSS_BAND
 
 def default_regimes(model: str, regime_c: bool = False) -> list[str]:
     """Regimes to run: A and B (plus C and Cm with ``regime_c``); full-intrinsic-normalization models only A (B, C identical by construction)."""
-    from training.common.transfer_regimes import intrinsic_class
+    from experiments.src.transfer_regimes import intrinsic_class
 
     if intrinsic_class(model) == "full":
         return ["A"]
@@ -116,7 +117,7 @@ def targets(repo_root: str, bands: list[str], intervals: str = INTERVALS_CSV) ->
 def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     """One model group on one frozen target, regimes on identical windows (``transfer_all.job`` with a per-source-band output prefix)."""
     register_bands()
-    from training.ray import transfer_all as ta
+    from experiments.src import transfer_all as ta
 
     source_band = spec["entries"][0]["band"]
     return ta.job(spec, {**args, "prefix": f"{args['prefix'].strip('/')}/from-{source_band}"})
@@ -139,9 +140,9 @@ def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
     sys.path.insert(0, a.repo_root)
-    from training.ray import transfer_all as ta
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_all as ta
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -224,7 +225,7 @@ def main(argv=None) -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     f = sub.add_parser("freeze", help="convert the 07-03 new-band files and write the frozen interval table")
-    f.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    f.add_argument("--repo-root", default=REPO_ROOT)
     f.add_argument("--out", default=INTERVALS_CSV)
     f.set_defaults(func=cmd_freeze)
     r = sub.add_parser("run", help="score checkpoints positionally on every frozen target")
@@ -242,7 +243,7 @@ def main(argv=None) -> None:
     r.add_argument("--intervals", default=INTERVALS_CSV)
     r.add_argument("--memory-gb", type=float, default=6.0)
     r.add_argument("--gpu-fraction", type=float, default=None, help="GPU share per model job (default: 0, the per-model share for the LLM models)")
-    r.add_argument("--save-arrays", action="store_true", help="also write forecasts.npz and per_bin.csv per cell (training.ray.ncar_cells)")
+    r.add_argument("--save-arrays", action="store_true", help="also write forecasts.npz and per_bin.csv per cell (experiments.src.transfer_cells)")
     r.add_argument("--no-baselines", action="store_true", help="skip the persistence/lookback-mean jobs (computed elsewhere)")
     r.add_argument("--threads", type=int, default=2)
     r.add_argument("--max-parallel", type=int, default=24)
@@ -252,7 +253,7 @@ def main(argv=None) -> None:
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--code-revision", default=None)
     r.add_argument("--address", default="auto")
-    r.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    r.add_argument("--repo-root", default=REPO_ROOT)
     r.set_defaults(func=cmd_run)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)

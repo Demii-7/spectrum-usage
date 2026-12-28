@@ -22,13 +22,13 @@ valid in all four modes, so the comparison is paired.
 Models: the tuned 15-minute 4D winners' final seeds (``tuning/powder15_4d/<band>/4d/<model>/weights/seed-N``), the same models as
 ``core4-p2``. Linear models and the lookback-mean control run on CPU; the neural models (STS-PredNet, ResidualConvLSTM, ConvLSTM) run on a
 GPU share (``--gpu-fraction``, default 0.5; ``--gpu-fraction 0`` forces CPU, which is slow for them). STS-PredNet loads through
-``training.common.spatial_checkpoint_evaluation.load_stsprednet_for_forecast`` inside ``evaluate_condition``; ResidualConvLSTM and DSwinLSTM-I load
+``benchmark.spatial_checkpoint_evaluation.load_stsprednet_for_forecast`` inside ``evaluate_condition``; ResidualConvLSTM and DSwinLSTM-I load
 like the other neural models from their tuning finals (DSwinLSTM-I: seed 42 only). Output per (band, model, seed): ``<prefix>/<band>/<model>/seed-N/per_origin.npz`` (origin times and
 per-origin, per-horizon mean absolute error, signed bias in dB and mean squared error in dB^2 (``mse``, added 2026-11-12) for every receiver x mode) and ``summary.json``.
 
-    python -m training.ray.neighbor_ablation --models linearar4d residuallinearar4d lookbackmean4d --seeds 40 41 42 43 44
-    python -m training.ray.neighbor_ablation --models stsprednet residualconvlstm --seeds 40 41 42 43 44 --skip-done --gpu-fraction 0.5
-    python -m training.ray.neighbor_ablation --models stsprednet --bands 600_800 --seeds 40 --origin-stride 20 --prefix neighbor-ablation-smoke   # smoke
+    python -m experiments.src.neighbor_ablation --models linearar4d residuallinearar4d lookbackmean4d --seeds 40 41 42 43 44
+    python -m experiments.src.neighbor_ablation --models stsprednet residualconvlstm --seeds 40 41 42 43 44 --skip-done --gpu-fraction 0.5
+    python -m experiments.src.neighbor_ablation --models stsprednet --bands 600_800 --seeds 40 --origin-stride 20 --prefix neighbor-ablation-smoke   # smoke
 """
 
 from __future__ import annotations
@@ -46,6 +46,7 @@ from typing import Any
 
 import numpy as np
 import yaml
+from benchmark.paths import REPO_ROOT
 
 MODES = (("real", None, 0), ("shift96", "shift", 96), ("shift210", "shift", 210), ("level", "level", 0))       # the default set (unchanged)
 ALL_MODES = {"real": ("real", None, 0), "shift96": ("shift96", "shift", 96), "shift144": ("shift144", "shift", 144),
@@ -118,10 +119,10 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.common.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
-    from training.ray.powder15 import ensure_powder15
-    from training.ray.spatial15 import CORE, HORIZONS, SIX, experiment_yaml, grid_for, model_config_for, six_receiver_frame
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
+    from benchmark.powder15 import ensure_powder15
+    from experiments.src.spatial15 import CORE, HORIZONS, SIX, experiment_yaml, grid_for, model_config_for, six_receiver_frame
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket, band = spectrum_s3_client(), args["bucket"], spec["band"]
     model, seed = spec["model"], int(spec["seed"])
@@ -158,7 +159,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             model_config.write_text(yaml.safe_dump(model_yaml))
             frame = six_receiver_frame(root)
             variant = {"name": "core4-p2", "nodes": list(CORE), "grid": {}}
-            exp_path = Path(root) / "training/configs" / f".neighbor-{os.getpid()}-{model}-{seed}.yaml"
+            exp_path = Path(root) / "configs" / f".neighbor-{os.getpid()}-{model}-{seed}.yaml"
             exp_path.write_text(yaml.safe_dump(experiment_yaml(band, variant["nodes"], None, grid_for(variant, frame))))
             collected: dict[str, np.ndarray] = {}
             try:
@@ -227,14 +228,14 @@ def main(argv=None) -> None:
     p.add_argument("--prefix", default="neighbor-ablation-oct2026")
     p.add_argument("--tuning-prefix", default="tuning")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if args.readout != "as_evaluated" and args.prefix.strip("/") == "neighbor-ablation-oct2026":
         p.error("a non-default --readout needs its own --prefix (never write over the as_evaluated neighbour-ablation results)")
     if args.modes is not None:
         selected_modes(args.modes)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

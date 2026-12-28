@@ -37,7 +37,6 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
 sys.path.insert(0, str(REPO))
 sys.path.insert(0, str(HERE))
-sys.path.insert(0, str(HERE.parent / 'probe'))
 
 from fm_data import chronological_split, list_seconds, load_frames_spec, read_iq  # noqa: E402
 from run_paper_faithful import build, windows  # noqa: E402
@@ -153,7 +152,7 @@ def main():
     ap.add_argument('sha12')
     ap.add_argument('--checkpoints', type=Path, default=REPO / 'checkpoints' / 'repro' / 'deepspred')
     ap.add_argument('--data-root', type=Path, default=REPO / 'data' / 'datasets' / 'deepspred')
-    ap.add_argument('--results', type=Path, default=HERE / 'results.json')
+    ap.add_argument('--results', type=Path, default=REPO / 'paper/results/deepspred_reproduction.json')
     ap.add_argument('--out', type=Path, required=True)
     ap.add_argument('--workers', type=int, default=32)
     ap.add_argument('--max-windows', type=int, default=0, help='score only the first N test windows (smoke test)')

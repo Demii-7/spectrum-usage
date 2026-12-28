@@ -3,7 +3,7 @@
 Run in the container that carries matplotlib (the training image does not):
 
   docker run --rm -v "$PWD:$PWD" -w "$PWD" --entrypoint python tsslcd-ours:mpl \
-    training/SpectrumLLM/repro/make_figures.py            # every figure
+    experiments/src/spectrumllm/make_figures.py            # every figure
   ... make_figures.py --only channel_heatmaps             # one figure
 
 Writes PNGs next to this script, in figures/. Each figure is a function

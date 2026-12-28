@@ -39,7 +39,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/LTE-Spectrum-Dataset",
+      "source": "data/deepspred/LTE-Spectrum-Dataset",
       "n_files": 2400,
       "first": "2023-05-02T09:51:54",
       "last": "2023-05-02T10:31:53",
@@ -476,7 +476,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -989,7 +989,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -1480,7 +1480,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -1993,7 +1993,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -2282,7 +2282,7 @@
       "sha256_note": "transfer-learning source inferred: FM jpeg95 seed-0 checkpoint f6426d84dd5d (RESULTS_FM_REGIME section 3); the saved checkpoint does not record it"
     },
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/LTE-Spectrum-Dataset",
+      "source": "data/deepspred/LTE-Spectrum-Dataset",
       "n_files": 2400,
       "first": "2023-05-02T09:51:54",
       "last": "2023-05-02T10:31:53",
@@ -2719,7 +2719,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/Cross-Validation-Spectrum-Dataset",
+      "source": "data/deepspred/Cross-Validation-Spectrum-Dataset",
       "n_files": 6600,
       "first": "2024-07-10T14:14:31",
       "last": "2024-07-10T16:08:24",
@@ -3232,7 +3232,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -3745,7 +3745,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -4258,7 +4258,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -4771,7 +4771,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/Cross-Validation-Spectrum-Dataset",
+      "source": "data/deepspred/Cross-Validation-Spectrum-Dataset",
       "n_files": 6600,
       "first": "2024-07-10T14:14:31",
       "last": "2024-07-10T16:08:24",
@@ -5284,7 +5284,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -5797,7 +5797,7 @@
     "history": [],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+      "source": "data/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -6523,7 +6523,7 @@
       ],
       "n_windows": 1722,
       "dataset_meta": {
-        "source": "/home/cc/spectrum-usage/data/deepspred/FM-Spectrum-Dataset",
+        "source": "data/deepspred/FM-Spectrum-Dataset",
         "n_files": 10800,
         "split_sizes": {
           "train": 7200,
@@ -6848,7 +6848,7 @@
     ],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -7336,7 +7336,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -7803,7 +7803,7 @@
     ],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -8332,7 +8332,7 @@
     ],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -8820,7 +8820,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/LTE-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/LTE-Spectrum-Dataset",
       "n_files": 2400,
       "first": "2023-05-02T09:51:54",
       "last": "2023-05-02T10:31:53",
@@ -9246,12 +9246,12 @@
       }
     ],
     "init_from": {
-      "checkpoint": "/home/cc/spectrum-usage/checkpoints/repro/deepspred/3c96fc0dc0cd.pt",
+      "checkpoint": "checkpoints/repro/deepspred/3c96fc0dc0cd.pt",
       "run_key": "fm|K20|s0|C96|d2-4-2|lr0.001|p2-4-4|w2-7-7|raw|uint8_mean_per_channel|spec=tukey224d|full",
       "sha256_note": "source run recorded in its own results file"
     },
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/LTE-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/LTE-Spectrum-Dataset",
       "n_files": 2400,
       "first": "2023-05-02T09:51:54",
       "last": "2023-05-02T10:31:53",
@@ -9708,7 +9708,7 @@
     ],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -10252,7 +10252,7 @@
     ],
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -10740,7 +10740,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -11166,7 +11166,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -11592,7 +11592,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -12018,7 +12018,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -12444,7 +12444,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -12870,7 +12870,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -13296,7 +13296,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -13722,7 +13722,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",
@@ -14148,7 +14148,7 @@
     "history": null,
     "init_from": null,
     "dataset_meta": {
-      "source": "/home/cc/spectrum-usage/data/datasets/deepspred/FM-Spectrum-Dataset",
+      "source": "data/datasets/deepspred/FM-Spectrum-Dataset",
       "n_files": 10800,
       "first": "2022-09-23T09:20:00",
       "last": "2022-09-23T12:20:06",

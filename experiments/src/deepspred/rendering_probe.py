@@ -25,7 +25,7 @@ Candidate renderings are labelled <window>_<colour scaling>_<post>[_gray]:
            sigma 1 on the scaled field before the colormap)
 
 Run (UC cluster, from the repo root):
-  python training/DeepSPred/probe/rendering_probe.py --data-root data/deepspred
+  python experiments/src/deepspred/rendering_probe.py --data-root data/deepspred
 """
 from __future__ import annotations
 

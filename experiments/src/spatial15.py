@@ -11,8 +11,8 @@ are inherited from the October 1-minute 600-800 winners (seed-42 run_costs of ``
 
 Variants (``--experiments``):
     s2   core four; IDW power 1, 2, 4, 16 (16 ~ nearest neighbour), linear-power interpolation, grids 5x5 and 20x20, and ordinary
-         kriging (``core4-krige``: the variogram of each band is fitted on the training range by ``training.ray.fit_variogram``,
-         frozen in ``evaluation/analysis/kriging_variograms.json`` and injected into the grid; the forecast is sampled back at the
+         kriging (``core4-krige``: the variogram of each band is fitted on the training range by ``experiments.src.fit_variogram``,
+         frozen in ``paper/results/kriging_variograms.json`` and injected into the grid; the forecast is sampled back at the
          receivers with the default IDW power-2 weights, as in every other variant)
     s3   leave one receiver out of the six (six folds)
     s5   receiver count: 2 and 3 of the core four (three subsets each); evaluated at guest house and law 73
@@ -23,7 +23,7 @@ Variants (``--experiments``):
 Outputs (durable bucket): ``<prefix>/<band>/<variant>/<model>/seed-<n>/{result.json, eval/<condition>-<receiver>/...}`` plus
 weights and the training config, saved with ``save_run``.
 
-    python -m training.ray.spatial15 --experiments s2 s3 --models lookbackmean4d linearar4d residuallinearar4d residualconvlstm convlstm
+    python -m experiments.src.spatial15 --experiments s2 s3 --models lookbackmean4d linearar4d residuallinearar4d residualconvlstm convlstm
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from benchmark.paths import REPO_ROOT
 
 SIX = {"humanities-nuc1": "humanities", "madsen-nuc1": "madsen", "moran-nuc1": "moran", "sagepoint-nuc1": "sage point",
        "guesthouse-nuc1": "guest house", "law73-nuc1": "law 73"}
@@ -48,7 +49,7 @@ HORIZONS = (4, 12, 24, 48)
 SEEDS = (40, 41, 42)
 CPU_MODELS = {"lookbackmean4d", "linearar4d", "residuallinearar4d"}
 GRID_DEFAULT = {"height": 10, "width": 10, "power": 2.0, "power_domain": "db"}
-VARIOGRAM_FILE = "evaluation/analysis/kriging_variograms.json"
+VARIOGRAM_FILE = "paper/results/kriging_variograms.json"
 
 
 def load_variogram(repo_root: str, band: str) -> dict[str, Any]:
@@ -61,7 +62,7 @@ def six_receiver_frame(repo_root: str) -> dict[str, float]:
     """Origin and extent of the six receivers (the fixed grid every variant shares)."""
     import numpy as np
 
-    from training.common.map_builder import _local_xy
+    from benchmark.maps import _local_xy
 
     entries = json.loads((Path(repo_root) / "data/locations/powder.json").read_text())["endpoints"]
     by_name = {e["name"]: e for e in entries}
@@ -74,7 +75,7 @@ def six_receiver_frame(repo_root: str) -> dict[str, float]:
 
 def tuned_winner(client, bucket: str, tuning_prefix: str, band: str, model: str) -> dict[str, Any]:
     """The best completed trial of the 15-minute 4D search for ``model`` (best so far if the search is still running)."""
-    from training.ray.tune_fixed import group_prefix, pick_winner, read_records
+    from benchmark.tune_fixed import group_prefix, pick_winner, read_records
 
     records = [r for r in read_records(client, bucket, group_prefix(tuning_prefix, "powder15_4d", band, "4d", model))
                if r.get("kind") == "trial"]
@@ -113,13 +114,13 @@ def grid_for(variant: dict[str, Any], frame: dict[str, float]) -> dict[str, Any]
 
 def experiment_yaml(band: str, nodes: list[str], held: str | None, grid: dict[str, Any]) -> dict[str, Any]:
     """An evaluate_condition experiment: ``nodes`` are the map's receivers, ``held`` the receiver scored outside the map."""
-    from training.ray.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN
+    from benchmark.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN
 
     test = {"start": "2026-10-27T20:00:00Z", "end": "2026-11-03T20:00:00Z"}
     files = {SIX[n]: f"{OUT_ROOT}/{n}/{TEST_RUN}/{band}/{OUT_NAME}" for n in SIX}
     names = [SIX[n] for n in nodes]
     exp = {"locations": "data/locations/powder.json", "collection_key": "endpoints",
-           "regions": f"evaluation/analysis/plan_regions_{band}_wholeband.csv", "baseline_receivers": names, "added_receivers": [],
+           "regions": f"paper/results/plan_regions_{band}_wholeband.csv", "baseline_receivers": names, "added_receivers": [],
            "grid": grid, "lookback": 96, "horizons": list(HORIZONS), "max_missing_gap": 16,
            "geometry_timing": test, "geometry_files": {name: files[name] for name in names}}
     if held:
@@ -146,14 +147,14 @@ def physical_scores(client, bucket: str, base: str, root: str, args: dict[str, A
                     grid: dict[str, Any], model: str, seed: int, checkpoint: Path | None, config: dict[str, Any],
                     scratch: Path) -> dict[str, Any]:
     """Score one trained model at the physical receivers (geometry_correct plus each held-out receiver, left out of and added to the map)."""
-    from training.common.spatial_ablation_eval import evaluate_condition
+    from benchmark.spatial_ablation_eval import evaluate_condition
 
     model_config = scratch / "models.yaml"
     model_config.write_text(yaml.safe_dump(model_config_for(config, model)))
     held_out = [] if variant.get("solo") else [n for n in SIX if n not in variant["nodes"]]       # solo: its own receiver only
     scored: dict[str, Any] = {}
     for held in held_out or [None]:
-        exp_path = Path(root) / "training/configs" / f".spatial15-{os.getpid()}-{variant['name']}.yaml"
+        exp_path = Path(root) / "configs" / f".spatial15-{os.getpid()}-{variant['name']}.yaml"
         exp_path.write_text(yaml.safe_dump(experiment_yaml(band, variant["nodes"], held, grid)))
         try:
             conditions = ["geometry_correct"] if held is None or held == held_out[0] else []
@@ -185,7 +186,7 @@ def eval_only_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket, band = spectrum_s3_client(), args["bucket"], args["band"]
     variant, model, seed = job["variant"], job["model"], int(job["seed"])
@@ -196,7 +197,7 @@ def eval_only_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         result = {"band": band, "variant": variant["name"], "nodes": variant["nodes"], "model": model, "seed": seed, "grid": job["grid"]}
     started = time.time()
     try:
-        from training.ray.powder15 import ensure_powder15
+        from benchmark.powder15 import ensure_powder15
 
         ensure_powder15(band, root, tuple(SIX))
         if args.get("eval_from_tuning") and variant["name"] == "core4-p2":
@@ -248,9 +249,9 @@ def permuted_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.common.spatial_ablation_eval import evaluate_condition
-    from training.ray.powder15 import ensure_powder15
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.spatial_ablation_eval import evaluate_condition
+    from benchmark.powder15 import ensure_powder15
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket, band = spectrum_s3_client(), args["bucket"], args["band"]
     variant, model, seed, perm = job["variant"], job["model"], int(job["seed"]), int(job["permutation_seed"])
@@ -277,7 +278,7 @@ def permuted_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                 result.update(weights_key=keys[0], weights_sha256=meta.get("sha256"))
             model_config = scratch / "models.yaml"
             model_config.write_text(yaml.safe_dump(model_config_for(config, model) if model != "lookbackmean4d" else config))
-            exp_path = Path(root) / "training/configs" / f".spatial15-perm-{os.getpid()}-{perm}.yaml"
+            exp_path = Path(root) / "configs" / f".spatial15-perm-{os.getpid()}-{perm}.yaml"
             exp_path.write_text(yaml.safe_dump(experiment_yaml(band, variant["nodes"], None, job["grid"])))
             try:
                 summary = evaluate_condition(experiment_path=exp_path, model_config_path=model_config, checkpoint_path=checkpoint,
@@ -308,12 +309,12 @@ def run_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     sys.path.insert(0, root)
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.artifacts import save_run
-    from training.ray.final_eval import build_eval_config, config_file_for, summarize_metrics
-    from training.ray.powder15 import apply_powder15_4d, ensure_powder15, set_lookback_and_horizon
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.artifacts import save_run
+    from benchmark.final_eval import build_eval_config, config_file_for, summarize_metrics
+    from benchmark.powder15 import apply_powder15_4d, ensure_powder15, set_lookback_and_horizon
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket, band = spectrum_s3_client(), args["bucket"], args["band"]
     variant, model, seed = job["variant"], job["model"], int(job["seed"])
@@ -326,8 +327,8 @@ def run_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         if model == "lookbackmean4d":
             config = yaml.safe_load(Path(config_file_for(model, "4d")).read_text())
             config["training"] = {**config.get("training", {}), "models": [model], "device": "cpu"}
-        elif args.get("fixed_config"):       # a FIXED configuration (no search), e.g. DSwinLSTM-I's inherited:1min-r2 (training/configs/fixed/*.json)
-            from training.ray.tune_fixed import apply_fixed_config, tuning_base
+        elif args.get("fixed_config"):       # a FIXED configuration (no search), e.g. DSwinLSTM-I's inherited:1min-r2 (configs/selected/*.json)
+            from benchmark.tune_fixed import apply_fixed_config, tuning_base
 
             if str(args["fixed_config"]).startswith("s3://"):          # s3://<bucket>/<key>: the same file for workers on every node
                 bucket_, key_ = str(args["fixed_config"])[5:].split("/", 1)
@@ -337,8 +338,8 @@ def run_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             result["hyperparameters"] = f"{fixed.get('label', 'fixed')} (fixed configuration, no 15-minute search; {Path(args['fixed_config']).name})"
             config = apply_fixed_config(tuning_base(model, "4d"), model, fixed, seed)
         elif args.get("tuned"):
-            from training.ray.config import inject_parameters
-            from training.ray.tune_fixed import tuning_base
+            from benchmark.tuning_config import inject_parameters
+            from benchmark.tune_fixed import tuning_base
 
             winner = tuned_winner(client, bucket, args["tuning_prefix"], band, model)
             result.update(hyperparameters=f"tuned 15-minute 4D winner ({winner['n_trials']} trials, search seed 42)",
@@ -402,7 +403,7 @@ def main(argv=None) -> None:
     p.add_argument("--skip-done", action="store_true")
     p.add_argument("--tuned", action="store_true",
                    help="train with each model's tuned 15-minute 4D winner (tuning/powder15_4d) instead of the inherited 1-minute settings")
-    p.add_argument("--fixed-config", help="JSON of a fixed configuration (no search), e.g. training/configs/fixed/dswinlstm_i_inherited_1min_r2.json")
+    p.add_argument("--fixed-config", help="JSON of a fixed configuration (no search), e.g. configs/selected/dswinlstm_i_inherited_1min_r2.json")
     p.add_argument("--tuning-prefix", default="tuning")
     p.add_argument("--permuted", type=int, default=0,
                    help="S4: score the frozen base models (tuning finals) with this many permutations of the four core receivers' coordinates")
@@ -413,10 +414,10 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default="spatial15-oct2026")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -425,7 +426,7 @@ def main(argv=None) -> None:
     jobs = [{"variant": v, "grid": grid_for(v, frame), "model": m, "seed": s}
             for v in chosen for m in args.models for s in ([42] if m == "lookbackmean4d" else args.seeds)]
     if args.permuted:
-        from training.ray.spatial_ablation import unique_permutation_seeds
+        from experiments.src.spatial_ablation import unique_permutation_seeds
 
         base_variant = {"name": "core4-p2", "nodes": list(CORE), "grid": {}}
         perms = unique_permutation_seeds(args.permuted, receiver_count=4)

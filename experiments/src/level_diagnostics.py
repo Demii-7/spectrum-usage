@@ -30,7 +30,7 @@ One Ray task per (receiver, band) computes:
 
 Skill = 1 - MAE / MAE(reference) with a paired moving-block bootstrap over origins (bin-averaged per origin).
 
-    python -m training.ray.level_diagnostics --output-dir runs/claude/level-diagnostics/<id>
+    python -m experiments.src.level_diagnostics --output-dir runs/claude/level-diagnostics/<id>
 """
 
 from __future__ import annotations
@@ -45,6 +45,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 NODES = ("humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1")
 BANDS = ("600_800", "2400_2600")
@@ -835,7 +836,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--nodes", nargs="+", default=list(NODES))
     p.add_argument("--bands", nargs="+", default=list(BANDS))
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     p.add_argument("--output-dir", required=True, help="relative to --repo-root, e.g. runs/claude/level-diagnostics/x")
     p.add_argument("--address", default="auto")
     p.add_argument("--cpus-per-task", type=int, default=4)

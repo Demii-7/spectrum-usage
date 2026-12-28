@@ -1,6 +1,6 @@
 """Merge every inference-benchmark run into one table (run on the cluster: reads and writes the results bucket).
 
-    python -m evaluation.analysis.inference_timing_table --out inference_timing_h100.csv
+    python -m paper.tables.inference_timing_table --out inference_timing_h100.csv
 
 Reads ``inference-benchmark/<run>/inference_benchmark_*.csv`` for the listed runs, adds ``run`` and ``file`` columns, keeps one row per
 (model, checkpoint, batch size) per file, and writes the combined CSV locally and to ``analysis-outputs/``. Smoke runs are not read.
@@ -59,7 +59,7 @@ def main(argv=None) -> None:
     p.add_argument("--out", default="inference_timing_h100.csv")
     p.add_argument("--bucket", default=None)
     args = p.parse_args(argv)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), None
     import os

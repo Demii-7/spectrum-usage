@@ -43,7 +43,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from training.common.config import resolve_path
+from benchmark.config import resolve_path
 
 
 def split_site(split_name: str) -> str:

@@ -1,14 +1,14 @@
-"""All final POWDER 15-minute models in transfer regimes A, B and C: aggregation of ``training.ray.transfer_all`` and the earlier stage A/B runs.
+"""All final POWDER 15-minute models in transfer regimes A, B and C: aggregation of ``experiments.src.transfer_all`` and the earlier stage A/B runs.
 
 Sources (durable bucket): ``transfer-all-oct2026/<regime>/...`` (this runner: direct models A/B/C/Cm, rolled-out models C/Cm),
 ``transfer15-oct2026`` and ``transfer15-oct2026-B`` (rolled-out 1D/2D, POWDER guesthouse and law73, A and B),
 ``transfer15-external-oct2026/{A,B,baseline}`` (rolled-out 1D/2D, COSMOS/AERPAW/ARA, A and B, and the baselines on all targets).
 Regimes: A frozen; B per-window centering; C causal normalizer refit (mean and std, calibration = 24 h before the first scored origin);
-Cm the same with the mean only (definitions: ``training/common/transfer_regimes.py``). Full-intrinsic-normalization models (RevIN-MLP,
+Cm the same with the mean only (definitions: ``experiments/src/transfer_regimes.py``). Full-intrinsic-normalization models (RevIN-MLP,
 PatchTST, OFA, Time-LLM, MOMENT, TimeRAN) are run in A only (B and C are identical by construction; verified on a subset, printed).
 Each target counts once per (model, regime) after averaging seeds; a group's value is the mean over its targets.
 
-    python evaluation/analysis/transfer_all_table.py [--cache evaluation/results/transfer_all_raw.csv] [--out evaluation/results/transfer_all_regimes.csv]
+    python paper/tables/transfer_all_table.py [--cache paper/results/transfer_all_raw.csv] [--out paper/results/transfer_all_regimes.csv]
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
 H4 = (4, 12, 24, 48)
@@ -108,7 +108,7 @@ def aggregate(raw: pd.DataFrame) -> pd.DataFrame:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="evaluation/results/transfer_all_regimes.csv")
+    parser.add_argument("--out", default="paper/results/transfer_all_regimes.csv")
     parser.add_argument("--cache", default=None, help="read/write the long raw table here (re-run the analysis without re-reading the bucket)")
     args = parser.parse_args()
     if args.cache and Path(args.cache).exists():

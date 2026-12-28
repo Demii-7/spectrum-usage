@@ -6,7 +6,7 @@ chunk swapped to the target band. Standalone, like ``final_eval``: it reads conf
 durable Chameleon bucket and writes checkpoints, costs and metrics back to it, so it runs on
 any Ray cluster with the repo and the band's data.
 
-    python -m training.ray.fixed_train --band 2400_2600 --seeds 42
+    python -m benchmark.fixed_train --band 2400_2600 --seeds 42
 """
 
 from __future__ import annotations
@@ -23,10 +23,11 @@ from typing import Any
 
 import yaml
 
-from .final_eval import (
+from benchmark.final_eval import (
     CORE_SITES, DEFAULT_TEST_END, DEFAULT_TEST_START, build_eval_config, config_file_for, ensure_site_files,
     parse_checkpoint_key, pool_sites, restrict_files_to_site, summarize_metrics,
 )
+from benchmark.paths import REPO_ROOT
 
 REFERENCE_MODELS = {"lookbackmean1d": "1d", "lookbackmean2d": "2d", "lookbackmean4d": "4d"}
 # Rough relative cost, used only to start the slowest runs first.
@@ -142,9 +143,9 @@ def train_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     os.chdir(args["repo_root"])
     import pandas as pd
 
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     model, rep, seed = entry["model"], entry["rep"], int(entry["seed"])
@@ -221,9 +222,9 @@ def prewarm_4d(args: dict[str, Any], band: str) -> None:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.common.data import chunk_specs, load_chunk
+    from benchmark.data import chunk_specs, load_chunk
 
-    config = swap_band(yaml.safe_load(Path(f"training/configs/oct2026/ray_tuning_4d.yaml").read_text()), band)
+    config = swap_band(yaml.safe_load(Path(f"configs/search_spaces/ray_tuning_4d.yaml").read_text()), band)
     config["data"]["split"]["ranges"]["test"] = {"start": args["test_start"], "end": args["test_end"]}
     load_chunk(config, chunk_specs(config)[0], 0.1)
 
@@ -232,8 +233,8 @@ def launch(args: argparse.Namespace) -> None:
     import pandas as pd
     import ray
 
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -310,7 +311,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default="oct2026-band-runs")
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 
 

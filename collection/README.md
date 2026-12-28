@@ -1,8 +1,7 @@
-# Evaluation data
+# Data collection
 
-This directory contains spectrum data collected from POWDER, ARA, COSMOS, and
-AERPAW testbed endpoints, plus the materials used to acquire
-it.
+This directory contains the code and instructions we used to collect spectrum
+data from POWDER, ARA, COSMOS, and AERPAW testbed endpoints.
 
 ## Acquisition script
 
@@ -98,7 +97,7 @@ For one band, point it at the band directory or CSV and choose an output file:
 ```bash
 python3 plot_band_ground_truth.py \
   data/ara/ara-node/3400_3600/power_1mhz_avg_per_minute.csv \
-  --output evaluation/ara_ground_truth.png
+  --output ara_ground_truth.png
 ```
 
 Flags:
@@ -170,7 +169,7 @@ Then, clone this repository:
 
 ```bash
 git clone https://github.com/Demii-7/spectrum-usage
-cd spectrum-usage/evaluation
+cd spectrum-usage/collection
 ```
 
 now you can start the spectrum monitoring job:
@@ -185,7 +184,7 @@ screen -dmS collect-spectrum \
    --device-args ""   --rx-channel 0   --antenna RX2   \
    --gain 25   --sample-rate 30.72e6   --bandwidth 30.72e6   \
    --bands "600:800,2400:2600,3500:3700"   \
-   --duration-minutes 10000   --sample-seconds 0.2   \
+   --duration-minutes 44640   --sample-seconds 0.2   \
    --tune-step-mhz 10   --center-notch-mhz 0.5   --dc-offset-mhz 0   \
    --output-dir powder/$RUN_ID   --save-raw   --overwrite
 ```
@@ -315,7 +314,7 @@ Then, get the code:
 
 ```bash
 git clone https://github.com/Demii-7/spectrum-usage
-cd spectrum-usage/evaluation
+cd spectrum-usage/collection
 ```
 
 and now you can start the spectrum monitoring job:
@@ -329,7 +328,7 @@ screen -dmS collect-spectrum \
    --device-args ""   --rx-channel 0   --antenna RX2   \
    --gain 25   --sample-rate 30.72e6   --bandwidth 30.72e6   \
    --bands "600:800,2400:2600,3500:3700"   \
-   --duration-minutes 10000   --sample-seconds 0.2   \
+   --duration-minutes 44640   --sample-seconds 0.2   \
    --tune-step-mhz 10   --center-notch-mhz 0.5   --dc-offset-mhz 0   \
    --output-dir ara/$RUN_ID   --save-raw   --overwrite
 ```
@@ -447,7 +446,7 @@ Then, clone this repository:
 
 ```bash
 git clone https://github.com/Demii-7/spectrum-usage
-cd spectrum-usage/evaluation
+cd spectrum-usage/collection
 ```
 
 now you can start the spectrum monitoring job.
@@ -465,7 +464,7 @@ screen -dmS collect-spectrum \
    --device-args  "type=n3xx" --rx-channel 0   --antenna RX2   \
    --gain 25   --sample-rate 15.625e6   --bandwidth 20e6   \
    --bands "600:800,2400:2600,3500:3700"   \
-   --duration-minutes 10000   --sample-seconds 0.05  \
+   --duration-minutes 44640   --sample-seconds 0.05  \
    --tune-step-mhz 5   --center-notch-mhz 0.5   --dc-offset-mhz 0   \
    --output-dir cosmos/$RUN_ID   --save-raw   --overwrite
 ```

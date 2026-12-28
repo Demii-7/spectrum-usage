@@ -1,6 +1,6 @@
 """Equal-budget search for the TSS-LCD authors' model on POWDER 600-800 MHz (1 minute), then five tuned final seeds.
 
-The model is the authors' released code (``models/tsslcd_authors``, wrapped by ``training.ray.tsslcd_authors``); nothing inside their
+The model is the authors' released code (``models/tsslcd_authors``, wrapped by ``benchmark.tsslcd``); nothing inside their
 classes is changed. Only their constructor and optimiser settings are searched, at their full schedule (300/300/2000 epochs), so every
 trial and every final costs the same:
 
@@ -14,12 +14,12 @@ Protocol: savgol off (the benchmark's raw series; see CAMPAIGN 22.2), search see
 (t+1, t+15, t+60) on the validation partition (2026-10-25 13:55 to 10-27 13:55), no eval-time smoothing. Finals retrain the winner with
 seeds 40-44 and score the test range with the same three eval-smoothing settings as the untuned runs.
 
-    python -m training.ray.tune_tsslcd --budget 8 --trials-only      # round 1
-    python -m training.ray.tune_tsslcd --budget 16                   # round 2 + winner + finals
-    python -m training.ray.tune_tsslcd --resolution 15min --budget 16 --gpu-fraction 1.0   # same search at 15 minutes (benchmark windowing)
-    python -m training.ray.tune_tsslcd --resolution 15min --band 2400_2600 --budget 16 --gpu-fraction 1.0 --max-parallel 3   # the same 16 candidates on 2400-2600
+    python -m benchmark.tune_tsslcd --budget 8 --trials-only      # round 1
+    python -m benchmark.tune_tsslcd --budget 16                   # round 2 + winner + finals
+    python -m benchmark.tune_tsslcd --resolution 15min --budget 16 --gpu-fraction 1.0   # same search at 15 minutes (benchmark windowing)
+    python -m benchmark.tune_tsslcd --resolution 15min --band 2400_2600 --budget 16 --gpu-fraction 1.0 --max-parallel 3   # the same 16 candidates on 2400-2600
 
-``--resolution 15min`` runs the identical search space and candidate draws on the 15-minute profile of ``training.ray.tsslcd_authors``
+``--resolution 15min`` runs the identical search space and candidate draws on the 15-minute profile of ``benchmark.tsslcd``
 (lookback 100, future 48, horizons 1/4/12/24/48; objective = validation raw-target mean-horizon MAE, no smoothing; finals scored with
 eval smoothing off), under separate prefixes (``tuning/tsslcd_authors/15min/600_800``, ``tsslcd-authors-15min-tuned``).
 """
@@ -35,6 +35,7 @@ import random
 import sys
 import time
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 BAND = "600_800"          # the candidate draws are seeded with this string whatever ``--band`` is, so every band searches the SAME 16 candidates
 SEARCH_SEED = 42
@@ -80,8 +81,8 @@ def trial_job(spec: dict[str, Any]) -> dict[str, Any]:
     """Remote worker: one candidate at the full schedule, scored on the validation partition."""
     os.chdir(spec["repo_root"])
     sys.path.insert(0, spec["repo_root"])
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tsslcd_authors import run_one
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tsslcd import run_one
 
     params = spec["parameters"]
     record: dict[str, Any] = {"kind": "trial", "candidate_id": candidate_id(params), "parameters": params, "seed": SEARCH_SEED,
@@ -148,15 +149,15 @@ def main(argv=None) -> None:
     p.add_argument("--tuning-prefix", default=None, help=f"default tuning/tsslcd_authors/{BAND} (1min) or tuning/tsslcd_authors/15min/{BAND}")
     p.add_argument("--output-prefix", default=None, help="finals' result prefix (default tsslcd-authors-tuned, or tsslcd-authors-15min-tuned)")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     fifteen = args.resolution == "15min"
     suffix = "" if args.band == BAND else f"-{args.band.split('_')[0]}"
     args.tuning_prefix = args.tuning_prefix or (f"tuning/tsslcd_authors/15min/{args.band}" if fifteen else f"tuning/tsslcd_authors/{args.band}")
     args.output_prefix = args.output_prefix or (f"tsslcd-authors-15min-tuned{suffix}" if fifteen else f"tsslcd-authors-tuned{suffix}")
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tsslcd_authors import DEFAULT_EVAL_SMOOTH, job, parse_eval_smooth
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tsslcd import DEFAULT_EVAL_SMOOTH, job, parse_eval_smooth
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

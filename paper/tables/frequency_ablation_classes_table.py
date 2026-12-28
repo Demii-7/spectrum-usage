@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tables for the periodicity-crossed frozen-input frequency ablation (``training/ray/frequency_ablation_classes.py``).
+"""Tables for the periodicity-crossed frozen-input frequency ablation (``experiments/src/frequency_ablation_classes.py``).
 
 Reads ``<prefix>/<model>/<band>/seed-N[/h<h>]/per_origin.npz`` (default prefix ``frequency-ablation-2026-11-classes``) and writes, with the suffix given:
 
@@ -13,7 +13,7 @@ Reads ``<prefix>/<model>/<band>/seed-N[/h<h>]/per_origin.npz`` (default prefix `
 Target class = class of the target bin (bin_periodicity_classes.csv); the target bins are the bins of the non-noise plan regions; each region is scored in its own
 forward pass in which the other bins of the disturbed set are disturbed and the region's own bins are real.
 
-    python evaluation/analysis/frequency_ablation_classes_table.py [--prefix ...] [--suffix _seed42] [--seeds 42]
+    python paper/tables/frequency_ablation_classes_table.py [--prefix ...] [--suffix _seed42] [--seeds 42]
 """
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ RECEIVERS = ("humanities", "madsen", "moran", "sagepoint")
 CLASS_SETS = ("all", "P_only", "N_only", "noise_only", "sr_even", "sr_odd")      # sr_*: same-region variant (even/odd-indexed bins of the region disturbed, the other parity scored)
 DISTURBANCES = ("shift96", "shift192", "shift144", "shift210", "level")
 CONTROLS = ("revinmlp", "patchtst", "linearar2d", "residuallinearar2d", "nlinear", "dlinear", "temporalconvnet")
-DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "itransformer", "nlinear", "dlinear")
+DIRECT = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
 MAIN_MIN_START, NOWRAP_MIN_START = 96, 210
 BLOCK, DRAWS = 96, 2000
 RNG = np.random.default_rng(0)
@@ -96,13 +96,13 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--prefix", default="frequency-ablation-2026-11-classes")
     ap.add_argument("--old-prefix", default="frequency-ablation-2026-11")
-    ap.add_argument("--out", default="evaluation/results")
+    ap.add_argument("--out", default="paper/results")
     ap.add_argument("--suffix", default="")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--seeds", type=int, nargs="+")
     ap.add_argument("--no-bootstrap", action="store_true")
     args = ap.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     classes = pd.read_csv(io.BytesIO(get(client, "analysis-inputs/bin_periodicity_classes.csv")))

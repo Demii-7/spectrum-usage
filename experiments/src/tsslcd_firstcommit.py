@@ -22,9 +22,9 @@ Every model is scored in a 2 x 2 grid: averaging on/off x ground truth = the ser
 authors' protocol: smoothed when savgol is on) or the raw unfiltered measurement ("raw target"). Persistence is reported on the
 raw series.
 
-    python -m training.ray.tsslcd_firstcommit score --arms paper_s0 paper_s1 paper_s2   # existing collaborator checkpoints, CPU
-    python -m training.ray.tsslcd_firstcommit train --savgol off on --seeds 0 1 2       # retrain with the switches, GPU
-    python -m training.ray.tsslcd_firstcommit horizons                                   # score the saved retrains at steps 1-10
+    python -m experiments.src.tsslcd_firstcommit score --arms paper_s0 paper_s1 paper_s2   # existing collaborator checkpoints, CPU
+    python -m experiments.src.tsslcd_firstcommit train --savgol off on --seeds 0 1 2       # retrain with the switches, GPU
+    python -m experiments.src.tsslcd_firstcommit horizons                                   # score the saved retrains at steps 1-10
 
 The ``horizons`` mode loads the weights saved by ``train`` (``<weights-prefix>/weights/savgol-<on|off>-seed-<n>/``) and scores every
 one of the ten future steps (1 step = 1 minute) in the same 2 x 2 grid, plus persistence at each step, to see whether the filter's
@@ -45,6 +45,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 C, FH, D, LATENT, STEPS = 50, 10, 750, 32, 1000
 BATCH, LR, MASK = 256, 1e-4, 0.1
@@ -67,7 +68,7 @@ def load_source(client, bucket: str) -> np.ndarray:
 
 def prepare(source: np.ndarray, savgol: str):
     """(scaler, norm, y): min-max over the whole series (the authors' choice), then the optional centred savgol filter."""
-    from training.ray.tsslcd_authors import MinMax, smooth_series
+    from benchmark.tsslcd import MinMax, smooth_series
 
     scaler = MinMax().fit(source)
     norm = scaler.transform(source).astype(np.float32)
@@ -116,9 +117,9 @@ def score_grid(pred: np.ndarray, gt_model: np.ndarray, gt_raw: np.ndarray, scale
 
 # ------------------------------------------------------------------------------------------- model and runs
 def build_models(device):
-    from models.tsslcd_authors.Context2CondNew import ContextTransformerAE
-    from models.tsslcd_authors.F2Cnet import FutureAutoencoder
-    from models.tsslcd_authors.NoiseNet import DiffusionModel
+    from benchmark.tsslcd_upstream import ContextTransformerAE
+    from benchmark.tsslcd_upstream import FutureAutoencoder
+    from benchmark.tsslcd_upstream import DiffusionModel
 
     ae_ctx = ContextTransformerAE(seq_len=C, input_dim=D, latent_dim=LATENT).to(device)
     ae_fut = FutureAutoencoder(FH, D, LATENT).to(device)
@@ -129,7 +130,7 @@ def build_models(device):
 def predict_first_step(models, y: np.ndarray, test_idx: range, device, batch: int = BATCH) -> np.ndarray:
     """First future step for every test window (10% context masking at test time, as the authors' dataset class does)."""
     import torch
-    from models.tsslcd_authors.NoiseNet import inference
+    from benchmark.tsslcd_upstream import inference
 
     ae_ctx, ae_fut, diffusion = models
     for m in models:
@@ -149,7 +150,7 @@ def predict_first_step(models, y: np.ndarray, test_idx: range, device, batch: in
 def predict_all_steps(models, y: np.ndarray, test_idx: range, device, batch: int = BATCH) -> np.ndarray:
     """All ``FH`` future steps for every test window, shape (n_test, FH, D); same masking and seeding as the first-step path."""
     import torch
-    from models.tsslcd_authors.NoiseNet import inference
+    from benchmark.tsslcd_upstream import inference
 
     ae_ctx, ae_fut, diffusion = models
     for m in models:
@@ -252,7 +253,7 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
     root = spec["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), spec["bucket"]
     device = torch.device("cuda" if torch.cuda.is_available() and spec["device"] != "cpu" else "cpu")
@@ -286,7 +287,7 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
             record.update(savgol=savgol, seed=seed, epochs=spec["epochs"])
             models, timing = train_models(source, savgol, seed, spec["epochs"], device, lambda m: print(f"[{name}] {m}", flush=True))
             record["timing"] = timing
-            from training.ray.artifacts import save_artifact
+            from benchmark.artifacts import save_artifact
 
             with tempfile.TemporaryDirectory(prefix="tsslcd-save-") as scratch:
                 for part, module in zip(("ae_ctx", "ae_fut", "diffusion"), models):
@@ -341,7 +342,7 @@ def main(argv=None) -> None:
         q.add_argument("--bucket", default=None)
         q.add_argument("--output-prefix", default="tsslcd-firstcommit-results" if q is not h else "tsslcd-firstcommit-horizons")
         q.add_argument("--address", default="auto")
-        q.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        q.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     ray.init(address=args.address, ignore_reinit_error=True)

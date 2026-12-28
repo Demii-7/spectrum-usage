@@ -34,8 +34,8 @@ key={("LinearAR","1D"):("1d","linearar1d"),("LinearAR","2D"):("2d","linearar2d")
 ("DSwinLSTM","4D"):("4d","dswinlstm_i"),("3D-SwinSTB","2D-D"):("2d-d","deepspred2d"),("STS-PredNet","4D"):("4d","stsprednet"),("TSS-LCD","4D"):("4d","tsslcd_tuned"),
 ("TimeRAN","2D-D"):("2d-d","timeran_lp"),("MOMENT","2D-D"):("2d-d","moment_lp"),("OFA","2D-D"):("2d-d","ofa"),("Time-LLM","2D-D"):("2d-d","timellm"),("PatchTST","2D-D"):("2d-d","patchtst"),("RevIN-MLP","2D-D"):("2d-d","revinmlp")}
 fin=pd.read_csv(S/"finals15.csv"); fin=fin[(fin.rep=="2d-d")&fin.horizon.isin([4,12,24])]; rol=pd.read_csv(S/"rolled15.csv"); rol["train_s"]=pd.to_numeric(rol.train_s,errors="coerce")
-tim=pd.read_csv("evaluation/results/inference_timing_h100.csv"); tim=tim[tim.ok.astype(bool)&(tim.requested_batch==1)]
-tss=pd.read_csv("evaluation/results/tsslcd_config_timings.csv")
+tim=pd.read_csv("paper/results/inference_timing_h100.csv"); tim=tim[tim.ok.astype(bool)&(tim.requested_batch==1)]
+tss=pd.read_csv("paper/results/tsslcd_config_timings.csv")
 def fmt(x):
     if x is None or pd.isna(x): return "\\nil"
     return f"{x:.2f}" if x<1 else (f"{x:.1f}" if x<100 else f"{x:.0f}")

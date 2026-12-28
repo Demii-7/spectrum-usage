@@ -1,6 +1,6 @@
 """Does model advantage over the simple baseline grow with a band's entropy? (October benchmark; per-bin and per-region)
 
-Joins ``evaluation/results/october_entropy.csv`` (power-difference entropy of the October training run, ``october_entropy.py``) with
+Joins ``paper/results/october_entropy.csv`` (power-difference entropy of the October training run, ``october_entropy.py``) with
 per-bin TEST errors of the tuned models and the lookback-mean baseline (whole-window mean) from the durable bucket, both resolutions:
 
 * 1 minute, 600-800: ``oct2026-results/final-eval-v3/main/per-bin`` (round-2 table when a model has one); 2400-2600:
@@ -14,7 +14,7 @@ Per model and band: Spearman correlation of entropy with error, with the relativ
 relative advantage in entropy terciles, and the share of bins where the model beats the baseline. All errors are means over seeds and the
 common horizons. Region level (600-800 only): the same on the annotated non-noise regions (region error = mean over its bins).
 
-    python evaluation/analysis/entropy_advantage_october.py [--out evaluation/results/entropy_advantage_october.csv]
+    python paper/figures/entropy_advantage_october.py [--out paper/results/entropy_advantage_october.csv]
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 B = "spectrum"
 BASELINE_K = {"1min": 60, "15min": 96}
@@ -157,9 +157,9 @@ def tier_ranges(entropy: pd.Series, advantage: pd.Series) -> dict[str, float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--entropy", default="evaluation/results/october_entropy.csv")
-    parser.add_argument("--out", default="evaluation/results/entropy_advantage_october.csv")
-    parser.add_argument("--plan", default="evaluation/analysis/plan_regions_600_800.csv")
+    parser.add_argument("--entropy", default="paper/results/october_entropy.csv")
+    parser.add_argument("--out", default="paper/results/entropy_advantage_october.csv")
+    parser.add_argument("--plan", default="paper/results/plan_regions_600_800.csv")
     parser.add_argument("--baseline", choices=("median-tuned", "mean-whole"), default="median-tuned")
     args = parser.parse_args()
     client = spectrum_s3_client()

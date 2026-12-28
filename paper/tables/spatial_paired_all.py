@@ -12,7 +12,7 @@ Per-origin errors: 4D models from ``spatial15-origin-errors-oct2026`` (core4-p2)
 independently and pooled as in ``map_construction_vs_per_receiver``. Rows with fewer seeds than expected, or one seed by design, are marked in
 ``seed_status`` / ``note``. Missing models are skipped (never an error), so the script can be run on whatever exists.
 
-    python evaluation/analysis/spatial_paired_all.py --out evaluation/results/spatial_paired_all.csv [--upload]
+    python paper/tables/spatial_paired_all.py --out paper/results/spatial_paired_all.csv [--upload]
 """
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1]))
 import map_construction_vs_per_receiver as M  # noqa: E402
 import neighbor_value as NV  # noqa: E402   (metric- and horizon-aware per-receiver / persistence loaders)
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BANDS, HORIZONS = M.BANDS, M.HORIZONS
 NBR_PREFIX = "neighbor-ablation-oct2026"
@@ -181,7 +181,7 @@ def add_extra(table: pd.DataFrame, client) -> pd.DataFrame:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default="evaluation/results/spatial_paired_all.csv")
+    ap.add_argument("--out", default="paper/results/spatial_paired_all.csv")
     ap.add_argument("--upload", action="store_true", help="also put the CSV in s3://spectrum/analysis-outputs/")
     a = ap.parse_args()
     client = spectrum_s3_client()

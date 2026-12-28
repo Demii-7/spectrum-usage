@@ -3,10 +3,10 @@
 
 Reads the stride-1 rescoring records ``rescored/direct/1min/<band>/2d/timeran_lp/h<h>/seed-N.json`` (``rescore.py --sources direct --resolution 1min
 --models timeran_lp``: one checkpoint per trained horizon and seed, scored on every window of the October test week) and writes the long table in the format of
-``part1_per_horizon_1min.csv`` (columns band, family, model, horizon, metric, mean, sd, n) to ``evaluation/results/part1_timeran_1min_stride1.csv`` and a text report
+``part1_per_horizon_1min.csv`` (columns band, family, model, horizon, metric, mean, sd, n) to ``paper/results/part1_timeran_1min_stride1.csv`` and a text report
 (.txt) that also lists missing seeds/horizons and compares with the finals' own (thinned, one window in 15) scores.
 
-    python evaluation/analysis/part1_timeran_1min_stride1.py
+    python paper/tables/part1_timeran_1min_stride1.py
 """
 from __future__ import annotations
 
@@ -36,7 +36,7 @@ def main() -> None:
             thinned.append({"band": d["band"], "horizon": int(d["horizon"]), "seed": int(d["seed"]), "mae_thinned": d.get("test_mae_db_t%d" % int(d["horizon"])),
                             "mse_thinned": d.get("test_mse_db2_t%d" % int(d["horizon"]))})
     table = summarize(pd.DataFrame(rows), ["band", "family", "model"]) if rows else pd.DataFrame(columns=["band", "family", "model", "horizon", "metric", "mean", "sd", "n"])
-    table.to_csv("evaluation/results/part1_timeran_1min_stride1.csv", index=False)
+    table.to_csv("paper/results/part1_timeran_1min_stride1.csv", index=False)
     pd.set_option("display.width", 220)
     out = ["TimeRAN (timeran_lp), 1 minute, every test window of 2026-10-27 20:00 to 11-03 20:00 UTC (stride 1); mean (SD) over seeds; one checkpoint per trained horizon and seed.", ""]
     for band in BANDS:
@@ -58,7 +58,7 @@ def main() -> None:
         m["mse_diff"] = m["mse"] - m["mse_thinned"]
         out += ["", "Stride-1 minus the finals' own thinned scores (one window in 15), mean over the seeds present:", m.round(4).to_string(index=False)]
     text = "\n".join(out)
-    open("evaluation/results/part1_timeran_1min_stride1.txt", "w").write(text + "\n")
+    open("paper/results/part1_timeran_1min_stride1.txt", "w").write(text + "\n")
     print(text)
 
 

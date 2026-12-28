@@ -4,9 +4,9 @@
 Bin level (200 one-MHz bins per band), averaged over forecast horizons and seeds; terciles of the bins' 1-minute power-difference entropy
 within each band (the same bins at both resolutions). Rows: 1-minute measurements (horizons 1, 15, 60 min) and 15-minute block averages (horizons 1, 3, 6, 12 h);
 columns: 600-800 and 2400-2600 MHz. Within each third, bars are ordered from the largest improvement to the largest deterioration; colour: relative difference from the lookback median, as in the tables (blue: lower error, red: higher; saturates at 30%).
-Input: ``evaluation/results/entropy_advantage_october.csv`` (``entropy_advantage_october.py``).
+Input: ``paper/results/entropy_advantage_october.csv`` (``entropy_advantage_october.py``).
 
-    python evaluation/plotting/plot_entropy_tercile_bars_october.py --output latex/figures/entropy_tercile_bars_october.png
+    python paper/figures/plot_entropy_tercile_bars_october.py --output latex/figures/entropy_tercile_bars_october.png
 """
 from __future__ import annotations
 
@@ -51,8 +51,8 @@ def shade(rel: float) -> tuple[float, float, float]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--input", type=Path, default=ROOT / "evaluation/results/entropy_advantage_october.csv")
-    parser.add_argument("--output", type=Path, default=ROOT / "evaluation/results/figures/entropy_tercile_bars_october.png")
+    parser.add_argument("--input", type=Path, default=ROOT / "paper/results/entropy_advantage_october.csv")
+    parser.add_argument("--output", type=Path, default=ROOT / "paper/results/figures/entropy_tercile_bars_october.png")
     args = parser.parse_args()
     d = pd.read_csv(args.input)
     d = d[d.level == "bin"]

@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 import yaml
 
-from training.common.data_sources import clean_name, load_locations
-from training.common.spatial_checkpoint_evaluation import (
+from benchmark.data_sources import clean_name, load_locations
+from benchmark.spatial_checkpoint_evaluation import (
     ReceiverSeries,
     aggregate_region_metrics,
     build_idw_maps,
@@ -158,7 +158,7 @@ def _nearest_grid_indices(
     origin_longitude: float,
     origin_latitude: float,
 ) -> list[tuple[int, int]]:
-    from training.common.map_builder import _local_xy
+    from benchmark.maps import _local_xy
 
     x, y = _local_xy(
         np.asarray(longitudes, dtype=np.float64),
@@ -308,7 +308,7 @@ def evaluate_condition(
     model_config_path = model_config_path.resolve()
     if checkpoint_path is not None:
         checkpoint_path = checkpoint_path.resolve()
-    root = experiment_path.parents[2]
+    root = experiment_path.parents[1]
     experiment = yaml.safe_load(experiment_path.read_text(encoding="utf-8"))
     model_config = yaml.safe_load(model_config_path.read_text(encoding="utf-8"))
     if model_name == "lookbackmean4d":

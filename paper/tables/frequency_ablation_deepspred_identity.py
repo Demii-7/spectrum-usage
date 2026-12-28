@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""No-shift identity check for 3D-SwinSTB: recomputed real-input per-bin MAE (probe objects of ``training.ray.frequency_ablation_deepspred --probe``) against the
+"""No-shift identity check for 3D-SwinSTB: recomputed real-input per-bin MAE (probe objects of ``experiments.src.frequency_ablation_deepspred --probe``) against the
 finals' own per-bin tables ``direct-tuning/15min/<band>/deepspred2d/per-bin/h<h>/seed-N.csv`` (pooled over the four receivers; each trained horizon on the windows valid
 for THAT horizon). Probe variants: A_main (origins with lookback inside the test week, valid for t+48), B_all, C_valid_per_horizon, D_end_inclusive.
 
-    python evaluation/analysis/frequency_ablation_deepspred_identity.py --seed 42 [--upload]
+    python paper/tables/frequency_ablation_deepspred_identity.py --seed 42 [--upload]
 """
 from __future__ import annotations
 
@@ -28,10 +28,10 @@ def main() -> None:
     ap.add_argument("--prefix", default="frequency-ablation-2026-11-classes-deepspred/_probe")
     ap.add_argument("--band", default="600_800")
     ap.add_argument("--seeds", type=int, nargs="+", default=[42])
-    ap.add_argument("--out", default="evaluation/results/frequency_ablation_deepspred_identity.csv")
+    ap.add_argument("--out", default="paper/results/frequency_ablation_deepspred_identity.csv")
     ap.add_argument("--upload", action="store_true")
     a = ap.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     rows = []

@@ -11,16 +11,16 @@ from typing import Any
 
 import yaml
 
-from .candidate import candidate_id
-from .config import validate_tuning_config
-from .manifests import provenance_manifest, write_manifest
-from .optional import require_ray
-from .registry import MODEL_REGISTRY, bundle_token, get_model_spec
-from .robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
-from .scheduler import ASHAConfig
-from .spaces import materialize_space
-from .storage import MinIOConfig
-from .trainable import run_integrated_trial
+from benchmark.candidate import candidate_id
+from benchmark.tuning_config import validate_tuning_config
+from benchmark.manifests import provenance_manifest, write_manifest
+from benchmark.optional import require_ray
+from benchmark.registry import MODEL_REGISTRY, bundle_token, get_model_spec
+from benchmark.robustness import DEFAULT_MAX_FAILURES, build_or_restore, run_config, summarize_results
+from benchmark.scheduler import ASHAConfig
+from benchmark.spaces import materialize_space
+from benchmark.storage import MinIOConfig
+from benchmark.trainable import run_integrated_trial
 
 
 SEARCH_SEED = 42

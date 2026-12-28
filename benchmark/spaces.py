@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from .optional import require_ray
+from benchmark.optional import require_ray
 
 
 @dataclass(frozen=True)

@@ -2,15 +2,15 @@
 
 A. ``compare``: the base 4D models (map of the four core receivers; tuning finals, ``neighbor-ablation-oct2026`` 'real' mode) against the
    per-receiver models that see only the receiver's own history (1D and 2D linear and residual-linear tuning finals scored in
-   distribution by ``training.ray.transfer15``) and against persistence, on the SAME forecast origins and horizons (4, 12, 24, 48),
+   distribution by ``experiments.src.transfer15``) and against persistence, on the SAME forecast origins and horizons (4, 12, 24, 48),
    per receiver and band.
-B. ``ablation``: the 4D models with the other receivers' dynamics broken (shift96, shift210, level; see ``training.ray.neighbor_ablation``)
+B. ``ablation``: the 4D models with the other receivers' dynamics broken (shift96, shift210, level; see ``experiments.src.neighbor_ablation``)
    against the same models on the real series, on origins valid in every mode.
 
 Paired differences use a moving-block bootstrap over origins (block 96 = one day, 2,000 resamples) on the mean over horizons of the
 seed-averaged per-origin MAE. A pooled value averages the per-receiver bootstrap draws (receivers resampled independently).
 
-    python evaluation/analysis/neighbor_value.py [--out evaluation/results]
+    python paper/tables/neighbor_value.py [--out paper/results]
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
 HORIZONS = (4, 12, 24, 48)
@@ -206,7 +206,7 @@ def add_extra(table: pd.DataFrame, extra: pd.DataFrame, keys: list[str], values:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="evaluation/results")
+    parser.add_argument("--out", default="paper/results")
     args = parser.parse_args()
     client = spectrum_s3_client()
     out = Path(args.out)

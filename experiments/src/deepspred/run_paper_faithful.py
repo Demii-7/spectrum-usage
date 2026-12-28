@@ -173,7 +173,7 @@ def main() -> int:
     ap.add_argument('--gray', action='store_true', help="Appendix-A grayscale ablation: 1-channel 'gray'-colormap frames, model in/out channels 1 (pass --embed-dim 32 per the paper's one-third-capacity note). LPIPS is skipped (the paper reports only MSE/PSNR for this ablation).")
     ap.add_argument('--init-from', type=Path, default=None, help='Transfer learning (paper Algorithm 4): fine-tune from this checkpoint instead of training from scratch. Recorded in the run record.')
     ap.add_argument('--lpips', action='store_true', help='compute LPIPS if the package is present')
-    ap.add_argument('--results', type=Path, default=HERE / 'results.json')
+    ap.add_argument('--results', type=Path, default=REPO / 'paper/results/deepspred_reproduction.json')
     ap.add_argument('--stop-rule', choices=['paper', 'none'], default='paper',
                     help='paper: early stop on <0.01%% over 4 epochs (the article\'s rule). '
                          'none: train all EPOCHS (diagnostic for convergence limitation). '

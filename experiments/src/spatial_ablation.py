@@ -9,8 +9,8 @@ from pathlib import Path
 import tarfile
 from typing import Any, Sequence
 
-from training.ray.optional import require_ray
-from training.ray.storage import MinIOConfig
+from benchmark.optional import require_ray
+from benchmark.storage import MinIOConfig
 
 
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
@@ -31,7 +31,7 @@ def unique_permutation_seeds(
 ) -> list[int]:
     from math import factorial
 
-    from training.common.spatial_ablation_eval import _permutation
+    from benchmark.spatial_ablation_eval import _permutation
 
     if offset < 0 or count < 0 or offset + count > factorial(receiver_count) - 1:
         raise ValueError("permutation count exceeds the number of non-identity assignments")
@@ -118,7 +118,7 @@ def _trainable(args: argparse.Namespace):
     from ray import tune
 
     def run(values: dict[str, Any]) -> None:
-        from training.common.spatial_ablation_eval import evaluate_condition
+        from benchmark.spatial_ablation_eval import evaluate_condition
 
         cell = values["cell"]
         trial_directory = Path(tune.get_context().get_trial_dir())
@@ -213,8 +213,8 @@ def launch(args: argparse.Namespace) -> None:
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--experiment", type=Path, default=Path("training/configs/spatial_ablation_eval.yaml"))
-    parser.add_argument("--model-config", type=Path, default=Path("training/configs/spatial_ablation_models.yaml"))
+    parser.add_argument("--experiment", type=Path, default=Path("configs/spatial_ablation_eval.yaml"))
+    parser.add_argument("--model-config", type=Path, default=Path("configs/spatial_ablation_models.yaml"))
     parser.add_argument("--checkpoint-archive", type=Path, default=Path("checkpoints.tgz"))
     parser.add_argument("--models", nargs="+", default=["convlstm"])
     parser.add_argument("--seeds", type=int, nargs="+", default=list(DEFAULT_SEEDS))

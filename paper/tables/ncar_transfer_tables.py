@@ -1,12 +1,12 @@
 """NCAR transfer batch: tables for brief items 3, 4, 4b, 5, 9 and 10 from the saved per-window arrays and per-bin metrics.
 
 Inputs (``s3://spectrum``):
-  ``transfer-ncar-2026-11/cells/<regime>/<platform>/<site>/<run>[-week2]/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (``training.ray.ncar_tx_cells``)
+  ``transfer-ncar-2026-11/cells/<regime>/<platform>/<site>/<run>[-week2]/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (``experiments.src.transfer_score_cells``)
   ``transfer-ncar-2026-11/item5/from-<source band>/<regime>/powder/<node>/<run>/<band>/<rep>/<model>[/h<h>]/seed-<n>/``  (cross-band)
   ``transfer-ncar-2026-11/item5-arm/...``  (same layout: ARM reruns of cross-band cells first scored on the x86 CPU workers; they replace the item5 cell)
   ``transfer-ncar-2026-11/item1/<target key>/<baseline>/``  (item-1 baselines, identical windows to the model cells)
-  ``transfer-ncar-2026-11/item3/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/``  (``training.ray.ncar_target_trained``)
-each with ``per_bin.csv`` and ``forecasts.npz`` (``training.ray.ncar_cells``). A ``<model>/h<h>`` directory is a direct model trained for
+  ``transfer-ncar-2026-11/item3/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/``  (``experiments.src.transfer_score_target_trained``)
+each with ``per_bin.csv`` and ``forecasts.npz`` (``experiments.src.transfer_cells``). A ``<model>/h<h>`` directory is a direct model trained for
 horizon h (scored at h only); a model directory without ``h<h>`` is a rolled-out one-step model (scored at every horizon; we keep 4/12/24/48).
 
 Levels (brief): per bin (one row per cell, bin, horizon, seed); per receiver = mean over bins (and over a receiver's runs, e.g. the two
@@ -17,9 +17,9 @@ Conditions: frozen (A), centered (B), refit (C), mean-only refit (Cm). Seeds: th
 Time-LLM 40-42); other seeds present in S3 are ignored.
 
     # on NCAR (reads S3, writes s3://spectrum/transfer-ncar-2026-11/tables/<stamp>/ and runs/ncar-tables/<stamp>/):
-    python evaluation/analysis/ncar_transfer_tables.py build [--items 3 4 4b 5 9 10] [--workers 16]
-    # locally, after copying the build outputs into evaluation/results/: add TSS-LCD (item 6) and 4D (item 7) rows to transfer_combined.csv
-    python evaluation/analysis/ncar_transfer_tables.py merge
+    python paper/tables/ncar_transfer_tables.py build [--items 3 4 4b 5 9 10] [--workers 16]
+    # locally, after copying the build outputs into paper/results/: add TSS-LCD (item 6) and 4D (item 7) rows to transfer_combined.csv
+    python paper/tables/ncar_transfer_tables.py merge
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from benchmark.paths import REPO_ROOT  # noqa: E402
 
 BUCKET = "spectrum"
 ROOT = "transfer-ncar-2026-11"
@@ -120,7 +121,7 @@ def list_keys(client, prefix: str, suffix: str = "/per_bin.csv") -> list[str]:
 
 
 def tags(model: str, rep: str) -> dict:
-    from training.ray.ncar_cells import tags as t
+    from experiments.src.transfer_cells import tags as t
 
     out = t(model, rep)
     if model == "revinmlp_target_trained":
@@ -150,7 +151,7 @@ def read_per_bin(client, metas: list[dict], workers: int) -> pd.DataFrame:
 
 
 def read_npz(client, key: str):
-    from training.ray.ncar_cells import load_npz
+    from experiments.src.transfer_cells import load_npz
 
     return load_npz(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
 
@@ -256,7 +257,7 @@ def restrict_windows(mats: dict, h: int, first_target: pd.Timestamp, last_target
 def item3(client, cells_meta, base_meta, tt_meta, workers) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Frozen transfer of every model at AERPAW/ARA/COSMOS, item-1 baselines and the target-trained RevIN-MLP, all on the target-trained
     test windows (target time >= first_test_target_time, per target and horizon)."""
-    from training.ray.ncar_cells import per_bin_table
+    from experiments.src.transfer_cells import per_bin_table
 
     tt_sum = []
     for m in tt_meta:
@@ -315,7 +316,7 @@ def item3(client, cells_meta, base_meta, tt_meta, workers) -> tuple[pd.DataFrame
 
 def coverage(cells_meta, base_meta) -> pd.DataFrame:
     """Present vs expected (target, seed, condition) cells per model and group. Expected targets = the item-1 targets of the group."""
-    from training.common.transfer_regimes import intrinsic_class
+    from experiments.src.transfer_regimes import intrinsic_class
 
     targets = pd.DataFrame(base_meta)[["group", "target_band", "target"]].drop_duplicates() if base_meta else pd.DataFrame()
     present = pd.DataFrame(cells_meta)
@@ -337,7 +338,7 @@ def coverage(cells_meta, base_meta) -> pd.DataFrame:
 
 
 def build(a) -> None:
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     stamp = a.stamp or time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -515,7 +516,7 @@ def july_v2(rec: pd.DataFrame, base_rec: pd.DataFrame) -> pd.DataFrame:
 
 def merge(a) -> None:
     """Local: append TSS-LCD (item 6) and neural/linear 4D (item 7) group rows to transfer_combined.csv when their files exist."""
-    res = Path("evaluation/results")
+    res = Path("paper/results")
     comb = pd.read_csv(res / "transfer_combined.csv")
     added = []
     ts = res / "transfer_tsslcd.csv"
@@ -544,7 +545,7 @@ def check(a) -> None:
     """Local: compare the new tables with stored values; print and save every |difference| > 0.01 dB (MAE).
     Stored: ``transfer_all_raw.csv`` (per target and seed, A/B/C/Cm, transfer_all + transfer15) and ``transfer_july_all_regimes.csv``."""
     d = Path(a.dir)
-    res = Path("evaluation/results")
+    res = Path("paper/results")
     rows = []
     tgt = pd.read_csv(d / "ncar_transfer_target_seed_level.csv")
     raw = pd.read_csv(res / "transfer_all_raw.csv")
@@ -588,7 +589,7 @@ def main() -> None:
     b.add_argument("--items", nargs="+", default=["3", "4", "4b", "5", "9", "10"])
     b.add_argument("--workers", type=int, default=16)
     b.add_argument("--stamp", default=None)
-    b.add_argument("--out-dir", default="/workspace/spectrum-usage/runs/ncar-tables")
+    b.add_argument("--out-dir", default=f"{REPO_ROOT}/runs/transfer-tables")
     sub.add_parser("merge")
     c = sub.add_parser("check")
     c.add_argument("--dir", required=True, help="a build output directory (copied locally)")

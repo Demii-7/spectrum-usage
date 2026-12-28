@@ -72,7 +72,7 @@ import torch.nn as nn
 
 # Ensure project package imports work when this file is run directly.
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
 
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -81,32 +81,32 @@ if str(ROOT) not in sys.path:
 # ---------------------------------------------------------------------------
 # Project imports
 # ---------------------------------------------------------------------------
-from training.common.config import load_config, model_names, resolve_path
-from training.common.data import ChunkSpec, chunk_specs, load_chunk
-from training.common.forecasting import forecast, make_rollout_remask
-from training.common.forecast_export import export_map_forecasts
-from training.common.runtime import device_for, timestamp_utc
-from training.common.metrics import absolute_and_squared_errors_dbm
-from training.common.results import (
+from benchmark.config import load_config, model_names, resolve_path
+from benchmark.data import ChunkSpec, chunk_specs, load_chunk
+from benchmark.forecasting import forecast, make_rollout_remask
+from benchmark.forecast_export import export_map_forecasts
+from benchmark.runtime import device_for, timestamp_utc
+from benchmark.metrics import absolute_and_squared_errors_dbm
+from benchmark.results import (
     finalize_results,
     prepare_output_dirs,
     append_metric_rows,
     load_band_definitions,
 )
-from training.common.model_factory import (
+from benchmark.model_factory import (
     SUPPORTED_MODELS,
     build_model,
     load_checkpoint_into_model,
     checkpoint_path_for_chunk,
 )
-from training.common.specialized_models import (
+from benchmark.specialized_models import (
     SPECIALIZED_MODELS,
     evaluate_specialized_chunk,
 )
 
-from training.common.map_builder import find_site_grid_indices
+from benchmark.maps import find_site_grid_indices
 
-from training.common.windowing import (
+from benchmark.windowing import (
     make_window_batch_array,
     make_window_starts,
     raw_targets_to_model_layout,
@@ -1086,18 +1086,6 @@ def evaluate_one_model(
         f"{output_directory / 'aggregate_metrics.csv'}"
     )
 
-    if not skip_plots:
-        from training.common.plot_forecasts import (
-            generate_all_plots,
-        )
-
-        generate_all_plots(
-            results_dir=output_directory,
-            model_name=model_name,
-            bins=(30, 150),
-            max_steps=500,
-            horizons=config["windowing"].get("horizons", [1]),
-        )
 
 
 def main() -> None:

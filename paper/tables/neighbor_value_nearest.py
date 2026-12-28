@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Neighbour-shift test of the 4D models at 24 h and 36 h, read at the nearest grid cell (15 minutes, October test week, default map core4-p2).
 
-Inputs: ``neighbor-ablation-oct2026-nearest`` (``training.ray.neighbor_ablation --readout nearest_cell --modes shift96 shift144``: per-origin errors of
+Inputs: ``neighbor-ablation-oct2026-nearest`` (``experiments.src.neighbor_ablation --readout nearest_cell --modes shift96 shift144``: per-origin errors of
 the modes real / shift96 (24 h) / shift144 (36 h)) and, for the old-readout 24 h delta side by side, ``neighbor-ablation-oct2026`` (as_evaluated,
 modes real / shift96 / ...). Per band, model and receiver (and pooled = mean of the four receivers): MAE real, MAE shifted and
 delta = shifted minus real, as the mean over t+4/12/24 (``h3``: 1, 3, 6 hours) and over all four horizons (``h4``); paired on the origins valid in
@@ -9,7 +9,7 @@ every mode, seeds averaged per origin, moving-block bootstrap over origins (bloc
 
 Outputs (``--out`` stem): ``<stem>.csv`` long format, ``<stem>.txt`` one table per band plus the checks. With ``--upload`` also to analysis-outputs/.
 
-    python evaluation/analysis/neighbor_value_nearest.py [--out evaluation/results/neighbor_value_ablation_nearest] [--upload]
+    python paper/tables/neighbor_value_nearest.py [--out paper/results/neighbor_value_ablation_nearest] [--upload]
 """
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import neighbor_value as nv  # noqa: E402
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
 NEW, OLD, CHECK = "neighbor-ablation-oct2026-nearest", "neighbor-ablation-oct2026", "neighbor-ablation-oct2026-nearest-check"
@@ -92,7 +92,7 @@ def rows_for(band, model, readout, cells, modes_shifted) -> list[dict]:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--out", default="evaluation/results/neighbor_value_ablation_nearest")
+    p.add_argument("--out", default="paper/results/neighbor_value_ablation_nearest")
     p.add_argument("--upload", action="store_true")
     a = p.parse_args()
     client = spectrum_s3_client()

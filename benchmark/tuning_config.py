@@ -5,7 +5,7 @@ from __future__ import annotations
 from copy import deepcopy
 from typing import Any, Mapping
 
-from .registry import ModelSpec, get_model_spec
+from benchmark.registry import ModelSpec, get_model_spec
 
 
 class ConfigurationError(ValueError):

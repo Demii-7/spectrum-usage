@@ -19,8 +19,8 @@ baselines (no parameters), TSS-LCD, Time-LLM/OFA (own pipelines).
 Timings are only comparable if nothing else runs on the GPUs: each task reserves a whole GPU (``num_gpus=1``) and the launcher
 refuses to start unless the cluster is idle (``--force`` overrides, for smoke tests only; the output is then marked ``idle=false``).
 
-    python -m training.ray.inference_benchmark --manifest-only
-    python -m training.ray.inference_benchmark --output-prefix inference-benchmark/h100
+    python -m experiments.src.inference_benchmark --manifest-only
+    python -m experiments.src.inference_benchmark --output-prefix inference-benchmark/h100
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 WARMUP_CALLS = 3
 BATCH_SIZES = (1, 32)
@@ -72,7 +73,7 @@ def spectra_per_window(rep: str) -> float:
 
 def parse_direct_key(key: str) -> dict[str, Any] | None:
     """Weights of ``tune_direct`` finals (``direct-tuning/<resolution>/<band>/<model>/weights/h<h>/seed-<s>/<file>.pt``)."""
-    from training.ray.tune_direct import PIPELINE_NAME
+    from benchmark.tune_direct import PIPELINE_NAME
 
     match = DIRECT_KEY.match(key)
     if not match:
@@ -144,8 +145,8 @@ def summarize_sts_calls(calls: list[dict[str, Any]]) -> dict[str, Any]:
 
 def discover_sources(client, bucket: str, sources: list[str], models: list[str] | None = None) -> list[dict[str, Any]]:
     """Every checkpoint of the requested sources that has what its config needs (a cost record or a sidecar)."""
-    from training.ray.final_eval import discover
-    from training.ray.fixed_train import REFERENCE_MODELS
+    from benchmark.final_eval import discover
+    from benchmark.fixed_train import REFERENCE_MODELS
 
     entries: list[dict[str, Any]] = []
     costs_prefixes = {"oct": ["checkpoints-oct2026", "checkpoints-oct2026-r2"], "band": ["oct2026-band-runs"]}
@@ -181,8 +182,8 @@ def build_config(entry: dict[str, Any], args: dict[str, Any], client, bucket: st
     """Download the checkpoint and return the evaluation config that rebuilds it, plus the local checkpoint path."""
     import yaml
 
-    from training.ray.final_eval import build_eval_config, config_file_for
-    from training.ray.fixed_train import swap_band
+    from benchmark.final_eval import build_eval_config, config_file_for
+    from benchmark.fixed_train import swap_band
 
     checkpoint = scratch / Path(entry["pt_key"]).name
     client.download_file(bucket, entry["pt_key"], str(checkpoint))
@@ -203,7 +204,7 @@ def build_config(entry: dict[str, Any], args: dict[str, Any], client, bucket: st
     if args["device"]:
         config["training"]["device"] = args["device"]
     if entry.get("resolution", "15min") == "15min":
-        from training.ray.powder15 import ensure_powder15
+        from benchmark.powder15 import ensure_powder15
 
         ensure_powder15(entry["band"], args["repo_root"])    # the 15-minute traces, converted once per worker
     return config, checkpoint
@@ -213,15 +214,15 @@ def benchmark_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, An
     """Remote worker (whole GPU): download one checkpoint, time its forecast at each batch size."""
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.ray.llm_powder import use_isolated_libs
+    from benchmark.llm_powder import use_isolated_libs
 
-    use_isolated_libs()                  # transformers lives in /workspace/pylibs on workers (OFA / Time-LLM checkpoints need it)
+    use_isolated_libs()                  # transformers lives in work/pylibs on workers (OFA / Time-LLM checkpoints need it)
     import copy
 
     import torch
 
-    from training.common import evaluation_integrated as ei
-    from training.ray.storage import spectrum_s3_client
+    from benchmark import evaluate as ei
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     rows: list[dict[str, Any]] = []
@@ -238,7 +239,7 @@ def benchmark_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, An
             if entry["model"] == "stsprednet":
                 # STS-PredNet's own evaluator never calls ei.forecast: it rolls each window out one step at a time (batch 1 only). Time its rollout
                 # function instead; a window's cost is the rollout to the longest horizon (what one forecast call is for the other rolled-out models).
-                from training.common.specialized_models import _load_module
+                from benchmark.specialized_models import _load_module
 
                 sts_module = _load_module("stsprednet", "evaluate")
 
@@ -355,10 +356,10 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="inference-benchmark")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

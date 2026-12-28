@@ -12,13 +12,13 @@ fixed inside the library's model constructors (not read from the command line), 
 
 Records are written as they finish, so a restart skips completed work:
 
-    python -m training.ray.tsl_runs setup
-    python -m training.ray.tune_tsl --models PatchTST DLinear --output-prefix electrosense-results/tuned-tsl
+    python -m experiments.src.tsl_runs setup
+    python -m experiments.src.tune_tsl --models PatchTST DLinear --output-prefix electrosense-results/tuned-tsl
 
 Seed fix: the library's run.py hardcoded its seed, so the finals above (seeds 40-44) are identical runs. ``--winners-from`` re-runs only the
 finals with the winners already chosen (no new search) and real seeds (``tsl_runs.patch_seed`` makes run.py read ``TSL_SEED``):
 
-    python -m training.ray.tune_tsl --models DLinear PatchTST --winners-from electrosense-results/tuned-tsl \
+    python -m experiments.src.tune_tsl --models DLinear PatchTST --winners-from electrosense-results/tuned-tsl \
         --output-prefix electrosense-results/seedfix-tuned --datasets spec4 spec25 --horizons 12 48 192 --cpu --cpus 4 --max-parallel 12
 """
 
@@ -33,7 +33,8 @@ import subprocess
 import time
 from typing import Any
 
-from .electrosense import DATASETS, HORIZONS, SEQ_LEN
+from experiments.src.electrosense import DATASETS, HORIZONS, SEQ_LEN
+from benchmark.paths import REPO_ROOT
 
 SEARCH_SEED = 42
 FINAL_SEEDS = (40, 41, 42, 43, 44)
@@ -154,9 +155,9 @@ def trial_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import sys
 
     sys.path.insert(0, args["repo_root"])
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tsl_runs import TSL_DIR, parse_best_validation, run_command
-    from .electrosense import DATASETS as FILES
+    from benchmark.storage import spectrum_s3_client
+    from experiments.src.tsl_runs import TSL_DIR, parse_best_validation, run_command
+    from experiments.src.electrosense import DATASETS as FILES
 
     dataset, model, index, horizon = job["dataset"], job["model"], int(job["index"]), int(job["horizon"])
     record = {"dataset": dataset, "model": model, "index": index, "horizon": horizon, "params": job["params"],
@@ -210,8 +211,8 @@ def run_bounded(ray, remote, jobs: list[dict[str, Any]], base: dict[str, Any], l
 def launch(args: argparse.Namespace) -> None:
     import ray
 
-    from .storage import spectrum_s3_client
-    from .tsl_runs import tsl_job
+    from benchmark.storage import spectrum_s3_client
+    from experiments.src.tsl_runs import tsl_job
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -303,7 +304,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="electrosense-results/tuned-tsl")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     return p.parse_args(argv)
 
 

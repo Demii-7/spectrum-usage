@@ -14,7 +14,7 @@ compares ``full_context`` with the final's per-bin error over the region.
 
 Records: ``<prefix>/<band>/<model>/<region>-<condition>-h<horizon>-seed-<seed>.json`` (failures: ``....error.json``). Resumable (--skip-done).
 
-    python -m training.ray.spectral_context_direct --models revinmlp patchtst_joint --seeds 40 41 42 --max-parallel 4
+    python -m experiments.src.spectral_context_direct --models revinmlp patchtst_joint --seeds 40 41 42 --max-parallel 4
 """
 
 from __future__ import annotations
@@ -28,22 +28,23 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 CONDITIONS = ("full_context", "region_only", "input_only")
 INPUT_ONLY_MODELS = ("revinmlp", "revinmlp_mix")
 HORIZONS = (4, 12, 24, 48)
 BANDS = ("600_800", "2400_2600")
-DEFAULT_SEEDS = {"itransformer": (42,)}
+DEFAULT_SEEDS = {}
 ALL_SEEDS = (40, 41, 42)
-MODELS = ("revinmlp", "revinmlp_mix", "patchtst_joint", "itransformer")
+MODELS = ("revinmlp", "revinmlp_mix", "patchtst_joint")
 PREFIX = "oct2026-spectral-context-15min-strong"
 TUNING_PREFIX = "direct-tuning"
 # CPU / GPU share of one task; the shares are tune_direct's (a task trains its horizons one after the other)
-SHARES = {"revinmlp": (2, 0.125), "revinmlp_mix": (2, 0.125), "patchtst_joint": (4, 0.25), "itransformer": (4, 0.25)}
+SHARES = {"revinmlp": (2, 0.125), "revinmlp_mix": (2, 0.125), "patchtst_joint": (4, 0.25)}
 
 
 def plan_path(band: str) -> Path:
-    return Path("evaluation/analysis") / f"plan_regions_{band}.csv"
+    return Path("paper/results") / f"plan_regions_{band}.csv"
 
 
 def record_key(prefix: str, band: str, model: str, region: str, condition: str, horizon: int, seed: int, failed: bool = False) -> str:
@@ -68,13 +69,13 @@ def run_task(task: dict[str, Any], args: dict[str, Any]) -> list[dict[str, Any]]
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray.llm_powder import use_isolated_libs
-    from training.ray.powder15 import ensure_powder15
-    from training.ray.spectral_context import region_metrics_from_forecasts, regional_config
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tune_direct import build_config, default_train_stride
-    from training.ray.tune_fixed import train_prepared
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.llm_powder import use_isolated_libs
+    from benchmark.powder15 import ensure_powder15
+    from experiments.src.spectral_context import region_metrics_from_forecasts, regional_config
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tune_direct import build_config, default_train_stride
+    from benchmark.tune_fixed import train_prepared
 
     use_isolated_libs()
     import torch
@@ -140,8 +141,8 @@ def done_keys(client, bucket: str, prefix: str) -> set[str]:
 def launch(args: argparse.Namespace) -> None:
     import ray
 
-    from .spectral_context import noise_ranges_from_plan, non_noise_regions
-    from .storage import spectrum_s3_client
+    from experiments.src.spectral_context import noise_ranges_from_plan, non_noise_regions
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -215,7 +216,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     parser.add_argument("--bucket", default=None)
     parser.add_argument("--output-prefix", default=PREFIX)
     parser.add_argument("--address", default="auto")
-    parser.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    parser.add_argument("--repo-root", default=REPO_ROOT)
     return parser.parse_args(argv)
 
 

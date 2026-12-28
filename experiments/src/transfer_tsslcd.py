@@ -2,7 +2,7 @@
 
 TSS-LCD is one joint model over 4 receiver positions x 200 bins (800 columns, receiver-major) with a positional encoding over the receiver
 slots, so it is order-sensitive: a receiver swap is defined by an ordered assignment of receivers to positions. Reuses the networks, scaler,
-sampler and constants of ``training.ray.tsslcd_authors`` (``--eval-only`` semantics: weights ``<source>/weights/savgol-off/seed-N``,
+sampler and constants of ``benchmark.tsslcd`` (``--eval-only`` semantics: weights ``<source>/weights/savgol-off/seed-N``,
 hyperparameters from the source record, ``torch.manual_seed(seed + 1000)`` before sampling, one diffusion sample per window, batches of 256).
 
 Cases
@@ -29,8 +29,8 @@ Outputs: per position ``transfer-ncar-2026-11/item6/<case>/<condition>/<target k
 (``ncar_cells`` format) and one record per run ``transfer-ncar-2026-11/item6/records/<case>/<condition>/<variant>/<source band>[-to-<target
 band>]/seed-N.json`` (metrics per position and horizon, windows, provenance, peak GPU memory). Resumable (records with ok are skipped).
 
-    python -m training.ray.ncar_tsslcd run --cases 6a 6b 6c --conditions frozen refit --gpu-fraction 0.1 --max-parallel 8
-    python -m training.ray.ncar_tsslcd consistency --out-key transfer-ncar-2026-11/step0/consistency_tsslcd.csv
+    python -m experiments.src.transfer_tsslcd run --cases 6a 6b 6c --conditions frozen refit --gpu-fraction 0.1 --max-parallel 8
+    python -m experiments.src.transfer_tsslcd consistency --out-key transfer-ncar-2026-11/step0/consistency_tsslcd.csv
 """
 
 from __future__ import annotations
@@ -46,6 +46,8 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.artifacts import code_revision
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-ncar-2026-11/item6"
 WEIGHTS = {"600_800": "tsslcd-authors-15min-tuned", "2400_2600": "tsslcd-authors-15min-tuned-2400"}
@@ -59,8 +61,8 @@ STEP = pd.Timedelta(minutes=15)
 CONTEXT, FUTURE, HORIZONS = 100, 48, (1, 4, 12, 24, 48)
 MAX_GAP = 9
 REFIT_ROWS, REFIT_FLOOR = 96, 0.25
-JULY_INTERVALS = "evaluation/analysis/transfer_july_intervals.csv"
-CROSS_INTERVALS = "evaluation/analysis/transfer_crossband_intervals.csv"
+JULY_INTERVALS = "paper/results/transfer_july_intervals.csv"
+CROSS_INTERVALS = "paper/results/transfer_crossband_intervals.csv"
 CROSS_BANDS = ("800_1000", "5725_5925")
 
 
@@ -155,7 +157,7 @@ def load_positions(repo_root: str, files: list[str], start: pd.Timestamp, end: p
 
 
 def window_starts(grid: pd.DatetimeIndex, valid: np.ndarray, target_start: pd.Timestamp, target_end: pd.Timestamp) -> np.ndarray:
-    from training.ray.tsslcd_authors import contiguous_segments
+    from benchmark.tsslcd import contiguous_segments
 
     length = CONTEXT + FUTURE
     starts = [np.arange(a, b - length + 1) for a, b in contiguous_segments(valid, length)]
@@ -171,8 +173,8 @@ _SCALERS: dict[str, Any] = {}
 def frozen_scaler(repo_root: str, band: str):
     """The finals' scaler: min-max per column on the core four's training partition (``tsslcd_authors.build_partition``)."""
     if band not in _SCALERS:
-        from training.ray.powder15 import ensure_powder15
-        from training.ray.tsslcd_authors import SITES, build_partition
+        from benchmark.powder15 import ensure_powder15
+        from benchmark.tsslcd import SITES, build_partition
 
         ensure_powder15(band, repo_root, tuple(SITES))
         _SCALERS[band] = build_partition(repo_root, "train", None, "off", band=band, profile="15min")[3]
@@ -180,7 +182,7 @@ def frozen_scaler(repo_root: str, band: str):
 
 
 def refit_scaler(frozen, values: np.ndarray, origin_row: int):
-    from training.ray.tsslcd_authors import MinMax
+    from benchmark.tsslcd import MinMax
 
     rows = values[origin_row - REFIT_ROWS + 1: origin_row + 1]
     s = MinMax()
@@ -198,8 +200,8 @@ def run_spec(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     import torch
 
-    from training.ray import ncar_cells
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_cells as ncar_cells
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     record: dict[str, Any] = {k: v for k, v in spec.items() if k != "positions"}
@@ -207,10 +209,10 @@ def run_spec(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                   origin_convention=args.get("origin_convention", "benchmark"))
     started = time.time()
     try:
-        from models.tsslcd_authors.Context2CondNew import ContextTransformerAE
-        from models.tsslcd_authors.F2Cnet import FutureAutoencoder
-        from models.tsslcd_authors.NoiseNet import DiffusionModel, inference
-        from training.ray.tsslcd_authors import BATCH, N_TIMESTEPS
+        from benchmark.tsslcd_upstream import ContextTransformerAE
+        from benchmark.tsslcd_upstream import FutureAutoencoder
+        from benchmark.tsslcd_upstream import DiffusionModel, inference
+        from benchmark.tsslcd import BATCH, N_TIMESTEPS
 
         torch.set_num_threads(2)
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -298,16 +300,13 @@ def _done(client, bucket: str, key: str) -> bool:
 
 
 def _revision(root: str) -> str:
-    try:
-        return Path("/home/cc/spectrum-source-revision").read_text().strip()
-    except Exception:
-        return os.environ.get("CODE_REVISION", "unknown")
+    return code_revision(root)
 
 
 def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     specs = build_specs(a.repo_root, a.cases, a.conditions, a.seeds, a.bands)
@@ -339,8 +338,8 @@ def cmd_consistency(a: argparse.Namespace) -> None:
     seed 40, October test range), compared with the stored record (MAE, MSE per horizon; RMSE = sqrt(MSE); MAPE is not stored)."""
     import ray
 
-    from training.ray import tsslcd_authors as ta
-    from training.ray.storage import spectrum_s3_client
+    from benchmark import tsslcd as ta
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     stored_key = f"{WEIGHTS['600_800']}/savgol-off/seed-40.json"
@@ -413,7 +412,7 @@ def main(argv=None) -> None:
     for s in (r, c):
         s.add_argument("--code-revision", default=None)
         s.add_argument("--address", default="auto")
-        s.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        s.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     os.chdir(a.repo_root)

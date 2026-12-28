@@ -1,6 +1,6 @@
 """Frozen transfer in regimes A, B and C for the final POWDER 15-minute models, on the held-out POWDER receivers and the external sites.
 
-Regimes (definitions in ``training.common.transfer_regimes``):
+Regimes (definitions in ``experiments.src.transfer_regimes``):
   A  frozen; weights and the checkpoint's source normalization.
   B  per-window centering (not applied to models that normalize each window themselves).
   C  causal normalizer refit: per-bin mean and standard deviation refitted on the calibration interval (the loaded rows before the first
@@ -8,16 +8,16 @@ Regimes (definitions in ``training.common.transfer_regimes``):
      frozen weights, identical origins. Cm: mean only.
 Models: the tuned one-step 1D/2D checkpoints (``p15tuned``, scored on all horizons 1/4/12/24/48 by rollout) and the horizon-specific direct
 finals (``direct``: one checkpoint per trained horizon, scored at that horizon only). Targets: POWDER guesthouse and law73 (October test
-week) and the usable COSMOS/AERPAW/ARA targets of ``evaluation/analysis/transfer_external_intervals.csv``; same-band transfer only.
+week) and the usable COSMOS/AERPAW/ARA targets of ``paper/results/transfer_external_intervals.csv``; same-band transfer only.
 Full-intrinsic-normalization models (RevIN family, OFA, Time-LLM, MOMENT, TimeRAN) are run in A only by default: B and C are identical to A
 by construction (see transfer_regimes); ``--regimes A B C Cm`` forces all four to verify this on a subset.
 
 Outputs: ``<prefix>/<regime>/<platform>/<site>/<run>/<band>/<rep>/<model>[/h<h>]/seed-N/{summary.json, per_origin.csv}``.
 
-    python -m training.ray.transfer_all run --source direct --models revinmlp patchtst --skip-done
-    python -m training.ray.transfer_all run --source rolled --regimes C Cm --skip-done
-    # June-July POWDER targets (frozen by ``training.ray.transfer_july freeze``), results under their own prefix:
-    python -m training.ray.transfer_all run --source direct --groups powder --no-core-powder --intervals evaluation/analysis/transfer_july_intervals.csv \\
+    python -m experiments.src.transfer_all run --source direct --models revinmlp patchtst --skip-done
+    python -m experiments.src.transfer_all run --source rolled --regimes C Cm --skip-done
+    # June-July POWDER targets (frozen by ``experiments.src.transfer_july freeze``), results under their own prefix:
+    python -m experiments.src.transfer_all run --source direct --groups powder --no-core-powder --intervals paper/results/transfer_july_intervals.csv \\
         --prefix transfer-all-july-2026 --skip-done
 """
 
@@ -35,13 +35,14 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-all-oct2026"
 LOOKBACK = 96
 ROLLED_HORIZONS = (1, 4, 12, 24, 48)
 POWDER_ORIGINS = 625                       # per receiver and band (transfer15)
 CHEAP_DIRECT = ("revinmlp", "patchtst", "patchtst_noinorm", "patchtst_joint", "patchtst_nopatch", "dlinear", "nlinear", "linearar2d",
-                "residuallinearar2d", "residualnonlinear2d")
+                "residuallinearar2d")
 LLM_DIRECT = ("ofa", "ofa_rand", "ofa_scratch", "timellm", "timeran_lp", "moment_lp")
 GPU_FRACTION = {"timellm": 1.0, "ofa": 0.5, "ofa_rand": 0.5, "ofa_scratch": 0.5, "timeran_lp": 0.25, "moment_lp": 0.25}
 REGIME_TEXT = {
@@ -53,14 +54,14 @@ REGIME_TEXT = {
 
 
 # ---------------------------------------------------------------------------------------------- targets
-EXTERNAL_INTERVALS = "evaluation/analysis/transfer_external_intervals.csv"
-JULY_INTERVALS = "evaluation/analysis/transfer_july_intervals.csv"          # frozen June-July POWDER targets (``training.ray.transfer_july freeze``)
+EXTERNAL_INTERVALS = "paper/results/transfer_external_intervals.csv"
+JULY_INTERVALS = "paper/results/transfer_july_intervals.csv"          # frozen June-July POWDER targets (``experiments.src.transfer_july freeze``)
 
 
 def is_core_target(t: dict[str, Any]) -> bool:
     """True for the October test-week POWDER targets (guesthouse, law73: converted by ``powder15``); every other target, including the frozen
     June-July POWDER runs (platform ``powder``, a different run), is converted like an external site (``transfer_external.convert``)."""
-    from training.ray.powder15 import TEST_RUN
+    from benchmark.powder15 import TEST_RUN
 
     return t["platform"] == "powder" and t.get("run") == TEST_RUN
 
@@ -68,8 +69,8 @@ def is_core_target(t: dict[str, Any]) -> bool:
 def targets(repo_root: str, groups: list[str], bands: list[str], intervals: str = EXTERNAL_INTERVALS, core: bool = True) -> list[dict]:
     """Targets to score. ``intervals`` is a frozen interval table (external sites by default, ``JULY_INTERVALS`` for the June-July POWDER runs);
     ``core`` adds the October held-out receivers (set it False with a table of POWDER runs so they are not added again)."""
-    from training.ray import transfer15 as t15
-    from training.ray.powder15 import TEST_RUN
+    from experiments.src import transfer15 as t15
+    from benchmark.powder15 import TEST_RUN
 
     out: list[dict[str, Any]] = []
     if core and "powder" in groups:
@@ -88,14 +89,14 @@ def target_key(t: dict[str, Any]) -> str:
 
 def prepare_target(root: str, t: dict[str, Any]):
     """(task, converted 15-minute file) for a target, converting on this node if needed."""
-    from training.ray import transfer15 as t15
-    from training.ray import transfer_external as te
+    from experiments.src import transfer15 as t15
+    from experiments.src import transfer_external as te
 
     if is_core_target(t):
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         ensure_powder15(t["band"], root, SPATIAL_NODES)
-        from training.ray.ncar_cells import week_task
+        from experiments.src.transfer_cells import week_task
 
         return week_task(t15.target_task(t["band"], t["site"]), t.get("window")), t15.target_file(root, t["band"], t["site"])
     te.convert(root, t)
@@ -114,7 +115,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     sys.path.insert(0, root)
     t, entries, regimes = spec["target"], spec["entries"], spec["regimes"]
     label, seed = entries[0]["model"], int(entries[0]["seed"])
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record: dict[str, Any] = {"model": label, "seed": seed, "target": target_key(t), "regimes": regimes, "mae": {}}
@@ -123,16 +124,17 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         import torch
 
         torch.set_num_threads(max(1, int(args.get("threads", 2))))        # 40+ concurrent jobs on 48-core hosts thrash with torch's default thread count
-        from training.common import transfer_1d, transfer_2d
-        from training.common import transfer_regimes as R
-        from training.ray import transfer15 as t15
+        from experiments.src import transfer_1d
+        from experiments.src import transfer_2d
+        from experiments.src import transfer_regimes as R
+        from experiments.src import transfer15 as t15
 
         if label in ("ofa", "ofa_rand", "ofa_scratch", "timellm", "timeran_lp", "moment_lp"):
-            from training.ray.llm_powder import use_isolated_libs
+            from benchmark.llm_powder import use_isolated_libs
 
             use_isolated_libs()
             if label.startswith(("timeran", "moment")):
-                from training.ray.tune_direct import ensure_timeran_weights
+                from benchmark.tune_direct import ensure_timeran_weights
 
                 ensure_timeran_weights(client, bucket)
         task, file = prepare_target(root, t)
@@ -179,8 +181,8 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                     base = output_base(args["prefix"], regime, t, rep, label, seed, horizon_tag)
                     client.put_object(Bucket=bucket, Key=f"{base}/summary.json", Body=json.dumps(summary, default=str, indent=1).encode())
                     client.put_object(Bucket=bucket, Key=f"{base}/per_origin.csv", Body=scored["per_origin"].to_csv(index=False).encode())
-                    if args.get("save_arrays"):          # NCAR batch: per-window arrays and per-bin metrics (training.ray.ncar_cells)
-                        from training.ray import ncar_cells
+                    if args.get("save_arrays"):          # NCAR batch: per-window arrays and per-bin metrics (experiments.src.transfer_cells)
+                        from experiments.src import transfer_cells as ncar_cells
 
                         ncar_cells.save_cell(client, bucket, base, ncar_cells.matrices(result, rep), ncar_cells.band_frequencies(t["band"]))
                     record["mae"].setdefault(regime, {}).update({str(h): scored["metrics"][str(h)]["mae_db"] for h in horizons})
@@ -202,7 +204,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
 # ------------------------------------------------------------------------------------------------ driver
 def default_regimes(source: str, model: str) -> list[str]:
-    from training.common.transfer_regimes import intrinsic_class
+    from experiments.src.transfer_regimes import intrinsic_class
 
     if source == "rolled":
         return ["C", "Cm"]                                  # A and B of the rolled-out models exist (transfer15-oct2026*, transfer15-external-oct2026)
@@ -213,8 +215,8 @@ def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
     sys.path.insert(0, a.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()
@@ -226,7 +228,7 @@ def cmd_run(a: argparse.Namespace) -> None:
             revision = "unknown"
     tgts = targets(a.repo_root, a.groups, a.bands, getattr(a, "intervals", None) or EXTERNAL_INTERVALS, not getattr(a, "no_core_powder", False))
     if getattr(a, "core_windows", None):                    # the four core receivers in distribution (oct) and/or on the second week (week2)
-        from training.ray.ncar_cells import core_targets
+        from experiments.src.transfer_cells import core_targets
 
         tgts += [t for w in a.core_windows for t in core_targets(a.bands, w)]
     if a.targets:
@@ -310,7 +312,7 @@ def main(argv=None) -> None:
     r.add_argument("--seeds", type=int, nargs="+", default=[40, 41, 42, 43, 44])
     r.add_argument("--horizons", type=int, nargs="+", default=[1, 4, 12, 24, 48], help="trained horizons (direct source)")
     r.add_argument("--core-windows", nargs="+", choices=["oct", "week2"], help="also score the four core receivers (in distribution) on these weeks")
-    r.add_argument("--save-arrays", action="store_true", help="also write forecasts.npz and per_bin.csv per cell (training.ray.ncar_cells)")
+    r.add_argument("--save-arrays", action="store_true", help="also write forecasts.npz and per_bin.csv per cell (experiments.src.transfer_cells)")
     r.add_argument("--regimes", nargs="+", choices=["A", "B", "C", "Cm"])
     r.add_argument("--gpu-fraction", type=float, default=None, help="override (default: 0 for the cheap models, per-model for the LLM ones)")
     r.add_argument("--memory-gb", type=float, default=8.0)
@@ -321,7 +323,7 @@ def main(argv=None) -> None:
     r.add_argument("--prefix", default=PREFIX)
     r.add_argument("--code-revision", default=None)
     r.add_argument("--address", default="auto")
-    r.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    r.add_argument("--repo-root", default=REPO_ROOT)
     r.set_defaults(func=cmd_run)
     args = p.parse_args(argv)
     args.func(args)

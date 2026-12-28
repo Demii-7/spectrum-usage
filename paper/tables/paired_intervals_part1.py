@@ -1,6 +1,6 @@
 """Paired blocked-bootstrap intervals for the Part 1 "ties" claims: learned models against the heuristic baselines, per forecast origin.
 
-Inputs (written by ``training.ray.origin_errors`` unless noted), per core receiver, band and resolution:
+Inputs (written by ``experiments.src.origin_errors`` unless noted), per core receiver, band and resolution:
   * learned models: ``origin-errors-oct2026/<res>/<band>/<receiver>/direct/<model>/h<h>/seed-N/per_origin.csv`` (direct finals, one checkpoint
     per trained horizon) and, at 1 minute, ``.../<oct|band>/<model>/roll/seed-N/per_origin.csv`` (rolled-out checkpoints); at 15 minutes the
     rolled-out tuned 1D/2D models come from ``transfer15-oct2026/<band>/<receiver>/<rep>/<model>/seed-N/per_origin.csv`` (``transfer15``)
@@ -14,7 +14,7 @@ averages the per-receiver differences, with the receivers resampled independentl
 Metrics: the mean over the horizons of the resolution (15 min: t+1h/3h/6h/12h = steps 4/12/24/48; 1 min: 1/15/60 minutes) and the single
 horizon t+3h (15 min, step 12) or t+15 min (1 min).
 
-    python evaluation/analysis/paired_intervals_part1.py [--out evaluation/results/paired_intervals_part1.csv]
+    python paper/tables/paired_intervals_part1.py [--out paper/results/paired_intervals_part1.csv]
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
 PREFIX = "origin-errors-oct2026"
@@ -149,7 +149,7 @@ def paired_values(a: dict[int, pd.Series], b: dict[int, pd.Series], horizons) ->
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="evaluation/results/paired_intervals_part1.csv")
+    parser.add_argument("--out", default="paper/results/paired_intervals_part1.csv")
     args = parser.parse_args()
     client = spectrum_s3_client()
     jobs = [(res, band, receiver) for res in ("15min", "1min") for band in BANDS for receiver in CORE]

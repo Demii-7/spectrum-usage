@@ -1,9 +1,9 @@
 """Periodicity-crossed frozen-input frequency ablation (evaluation only; nothing is retrained or fitted).
 
-Extends ``training.ray.frequency_ablation`` (same models, checkpoints, origins, receivers, regions; the target region's own bins are never touched,
+Extends ``experiments.src.frequency_ablation`` (same models, checkpoints, origins, receivers, regions; the target region's own bins are never touched,
 only the target region's bins are scored) with a CLASS of the other bins and a KIND of disturbance:
 
-    disturbed set  all | P_only | N_only | noise_only      (class of each out-of-region bin, per receiver, from evaluation/results/bin_periodicity_classes.csv)
+    disturbed set  all | P_only | N_only | noise_only      (class of each out-of-region bin, per receiver, from paper/results/bin_periodicity_classes.csv)
     disturbance    shift96 (24 h) | shift192 (48 h) | shift144 (36 h, 12 h out of phase) | shift210 (52.5 h) | level (each disturbed bin replaced by its
                    mean over the input window)
 
@@ -19,7 +19,7 @@ For rolled-out models the disturbance applies to the initial input window only. 
 and the real-input per-bin errors over all 200 bins (``binmae_main``, ``binmae_all``) for the identity check. ``--probe`` instead compares the recomputed real
 per-bin errors with the stored rescored per-bin table for several origin-set definitions (to explain the small identity differences of the first run).
 
-    python -m training.ray.frequency_ablation_classes --models vanillalstm revinmlp --seeds 42 --skip-done
+    python -m experiments.src.frequency_ablation_classes --models vanillalstm revinmlp --seeds 42 --skip-done
 """
 
 from __future__ import annotations
@@ -37,9 +37,10 @@ from typing import Any
 
 import numpy as np
 
-from training.ray.frequency_ablation import DIRECT, HORIZONS, PLANS, RECEIVERS, ROLLED, regions_of
+from experiments.src.frequency_ablation import DIRECT, HORIZONS, PLANS, RECEIVERS, ROLLED, regions_of
+from benchmark.paths import REPO_ROOT
 
-CLASS_FILE = "evaluation/results/bin_periodicity_classes.csv"
+CLASS_FILE = "paper/results/bin_periodicity_classes.csv"
 CLASS_SETS = ("all", "P_only", "N_only", "noise_only")
 DISTURBANCES = ("shift96", "shift192", "shift144", "shift210", "level")
 REGION_CONDITIONS = ("real", "all_shift96", "all_shift210")      # the conditions kept per region (the existing ablation's numbers)
@@ -53,7 +54,7 @@ def out_base(prefix: str, entry: dict[str, Any]) -> str:
     return base + (f"/h{entry['horizon']}" if entry.get("source") == "direct" else "")
 
 
-CLASS_KEY = "analysis-inputs/bin_periodicity_classes.csv"      # copy of evaluation/results/bin_periodicity_classes.csv (code sync does not ship evaluation/results)
+CLASS_KEY = "analysis-inputs/bin_periodicity_classes.csv"      # copy of paper/results/bin_periodicity_classes.csv (code sync does not ship paper/results)
 
 
 def class_table(root: str, band: str, client=None, bucket: str = "spectrum") -> dict[str, np.ndarray]:
@@ -106,7 +107,7 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     horizons = [int(entry["horizon"])] if direct else list(HORIZONS)
     probe = bool(args.get("probe"))
     base = out_base(args["prefix"] + ("/_probe" if probe else ""), entry)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record: dict[str, Any] = {"kind": "frequency_ablation_classes" + ("_probe" if probe else ""), "band": band, "model": label, "seed": seed,
@@ -118,14 +119,14 @@ def job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         import torch
 
         torch.set_num_threads(max(1, int(args.get("threads", 2))))
-        from training.common import transfer_2d as module
-        from training.common.evaluation_integrated import calculate_errors_and_export_arrays, evaluation_parameters
-        from training.common.forecasting import forecast
-        from training.common.frequency_shift import (band_frequencies, class_bin_sums, disturb_series, disturbed_mask, level_windows, region_mask)
-        from training.common.model_factory import build_model
-        from training.common.windowing import make_window_batch_array
-        from training.ray import transfer15 as t15
-        from training.ray.powder15 import SPATIAL_NODES, ensure_powder15
+        from experiments.src import transfer_2d as module
+        from benchmark.evaluate import calculate_errors_and_export_arrays, evaluation_parameters
+        from benchmark.forecasting import forecast
+        from experiments.src.frequency_shift import (band_frequencies, class_bin_sums, disturb_series, disturbed_mask, level_windows, region_mask)
+        from benchmark.model_factory import build_model
+        from benchmark.windowing import make_window_batch_array
+        from experiments.src import transfer15 as t15
+        from benchmark.powder15 import SPATIAL_NODES, ensure_powder15
 
         ensure_powder15(band, root, SPATIAL_NODES)
         meta = json.loads(client.get_object(Bucket=bucket, Key=entry["meta_key"])["Body"].read())
@@ -357,11 +358,11 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--prefix", default=DEFAULT_PREFIX)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     client = spectrum_s3_client()

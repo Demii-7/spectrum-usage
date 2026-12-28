@@ -12,9 +12,9 @@ those four receivers (nearest grid cell, as in the paper's spatial section) on:
 Conditions: ``frozen`` and ``centered`` (``evaluate_condition(center_windows="own")``, regime B of the transfer tables).
 Outputs: ``transfer-ncar-2026-11/item12-4d/<set>/from-<band>/<model>/seed-N/{summary.json, <condition>/<receiver>/{forecasts.npz, per_bin.csv}}``.
 
-    python -m training.ray.transfer_4d run --skip-done
-    python -m training.ray.transfer_4d run --origin-limit 4 --prefix transfer-ncar-2026-11/item12-4d-smoke --models linearar4d --seeds 40   # smoke
-    python -m training.ray.transfer_4d table
+    python -m experiments.src.transfer_4d run --skip-done
+    python -m experiments.src.transfer_4d run --origin-limit 4 --prefix transfer-ncar-2026-11/item12-4d-smoke --models linearar4d --seeds 40   # smoke
+    python -m experiments.src.transfer_4d table
 """
 
 from __future__ import annotations
@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-ncar-2026-11/item12-4d"
 MODELS = ("linearar4d", "residuallinearar4d", "residualconvlstm", "stsprednet", "dswinlstm_i")
@@ -38,7 +39,7 @@ WEEK2 = {"start": "2026-11-03T20:00:00Z", "end": "2026-11-10T20:00:00Z"}
 JULY_RUNS = {"20260628": "july-20260628", "20260703": "july-20260703"}
 REGIMES = {"frozen": None, "centered": "own", "refit": None}
 DEFAULT_REGIMES = ("frozen", "centered")
-STD_FLOOR_FRACTION = 0.25                                  # as training.common.transfer_regimes (regime C)
+STD_FLOOR_FRACTION = 0.25                                  # as experiments.src.transfer_regimes (regime C)
 
 
 def summary_name(regimes) -> str:
@@ -51,7 +52,7 @@ def refit_checkpoint(checkpoint: Path, exp: dict[str, Any], root: str, out: Path
     import pandas as pd
     import torch
 
-    from training.common import spatial_ablation_eval as sae
+    from benchmark import spatial_ablation_eval as sae
 
     ckpt = torch.load(checkpoint, map_location="cpu", weights_only=False)
     norm = ckpt.get("normalization")
@@ -87,8 +88,8 @@ def heuristics(root: str, files: dict[str, str], npz, ks: dict[str, dict[int, in
     Returns heuristic -> receiver -> ncar_cells matrices. Windows whose targets do not match the evaluator's are dropped (counted)."""
     import pandas as pd
 
-    from training.ray.ncar_baselines import LOOKBACK, baseline_forecasts
-    from training.ray.spatial15 import HORIZONS
+    from experiments.src.transfer_baselines import LOOKBACK, baseline_forecasts
+    from experiments.src.spatial15 import HORIZONS
 
     origins = pd.to_datetime(np.asarray(npz["origin_timestamps"]).astype(str), utc=True)
     targets = npz["targets_dbm"].astype(np.float64)                         # (N, H, R, F)
@@ -121,11 +122,11 @@ def prepare(root: str, name: str, band: str) -> tuple[dict[str, str], dict[str, 
     """(receiver name -> 15-minute file, scoring interval, target band) of a set for weights trained on ``band``; converts on this node."""
     import pandas as pd
 
-    from training.ray import transfer_all as ta
-    from training.ray import transfer_crossband as tc
-    from training.ray import transfer_external as te
-    from training.ray.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN, ensure_powder15
-    from training.ray.spatial15 import CORE, SIX
+    from experiments.src import transfer_all as ta
+    from experiments.src import transfer_crossband as tc
+    from experiments.src import transfer_external as te
+    from benchmark.powder15 import OUT_NAME, OUT_ROOT, TEST_RUN, ensure_powder15
+    from experiments.src.spatial15 import CORE, SIX
 
     if name == "week2":
         ensure_powder15(band, root, tuple(CORE))
@@ -170,11 +171,11 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import torch
     import yaml
 
-    from training.common.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
-    from training.ray import ncar_cells
-    from training.ray.ncar_spatial import aggregate, receiver_mats, weights_key
-    from training.ray.spatial15 import CORE, CPU_MODELS, experiment_yaml, grid_for, model_config_for, six_receiver_frame, variants
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.spatial_ablation_eval import _checkpoint_metadata, evaluate_condition
+    from experiments.src import transfer_cells as ncar_cells
+    from experiments.src.transfer_spatial import aggregate, receiver_mats, weights_key
+    from experiments.src.spatial15 import CORE, CPU_MODELS, experiment_yaml, grid_for, model_config_for, six_receiver_frame, variants
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     name, band, model, seed = spec["set"], spec["band"], spec["model"], int(spec["seed"])
@@ -216,7 +217,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                         continue
                     checkpoint, normalization = scratch / "refit.pt", refit.pop("normalization")
                     record["refit"] = refit
-                exp_path = Path(root) / "training/configs" / f".transfer4d-{os.getpid()}-{name}-{band}-{model}-{seed}.yaml"
+                exp_path = Path(root) / "configs" / f".transfer4d-{os.getpid()}-{name}-{band}-{model}-{seed}.yaml"
                 exp_path.write_text(yaml.safe_dump(exp))
                 out = scratch / regime
                 try:
@@ -232,7 +233,7 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
                     ncar_cells.save_cell(client, bucket, f"{base}/{regime}/{rkey}", mats, ncar_cells.band_frequencies(tband))
                     metrics.setdefault(regime, {})[rkey] = aggregate(mats)
                 if model == "lookbackmean4d":          # the per-receiver heuristics on exactly these origins
-                    from training.ray.ncar_baselines import selected_k
+                    from experiments.src.transfer_baselines import selected_k
 
                     with np.load(out / "receiver_forecasts.npz", allow_pickle=True) as npz:
                         heur = heuristics(root, files, npz, selected_k(client, bucket), band)
@@ -260,8 +261,8 @@ def cell_job(spec: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 def cmd_run(a: argparse.Namespace) -> None:
     import ray
 
-    from training.ray.spatial15 import CPU_MODELS
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.spatial15 import CPU_MODELS
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
 
@@ -307,7 +308,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 def cmd_table(a: argparse.Namespace) -> None:
     import pandas as pd
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     rows = []
@@ -339,7 +340,7 @@ def main(argv=None) -> None:
         s = sub.add_parser(name)
         s.add_argument("--prefix", default=PREFIX)
         s.add_argument("--bucket", default=os.environ.get("SPECTRUM_S3_BUCKET", "spectrum"))
-        s.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        s.add_argument("--repo-root", default=REPO_ROOT)
         s.add_argument("--stamp", default="v1")
         if name == "run":
             s.add_argument("--sets", nargs="+", default=set_names(), choices=set_names())

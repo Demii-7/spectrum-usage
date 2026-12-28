@@ -6,14 +6,14 @@ One cell = (model, seed, condition, target), scored by the unchanged ``transfer_
 Target groups (``--groups``): ``external`` (AERPAW/ARA/COSMOS, ``transfer_external_intervals.csv``), ``heldout`` (guesthouse, law73, October
 test week), ``july`` (``transfer_july_intervals.csv``), ``core4_oct`` (the core four, in distribution; frozen only, the reference),
 ``core4_week2`` (the core four on the second test week; frozen only).
-Conditions: A frozen, B centered, C refit, Cm mean-only refit (``training/common/transfer_regimes.py``); full-intrinsic-normalization models
+Conditions: A frozen, B centered, C refit, Cm mean-only refit (``experiments/src/transfer_regimes.py``); full-intrinsic-normalization models
 (RevIN family, PatchTST, OFA, Time-LLM, MOMENT, TimeRAN) only A (identical by construction). Only A on core4_oct and core4_week2.
 Stages (``--stage``): ``gpu-full`` (OFA, Time-LLM, MOMENT, TimeRAN), ``core`` (the 1D/2D core models and the cheap direct models; GPU share
 ``--gpu-fraction``, 0 = CPU). Order: level-keeping models' external cells first, then the rest of the external cells, then held-out, July,
 core4 October, week 2. Seeds: those of the existing transfer runs (``transfer_all_regimes.csv``): 40-44, TCN 40/41/43/44, Time-LLM 40-42.
 
-    python -m training.ray.ncar_tx_cells --stage gpu-full --skip-done
-    python -m training.ray.ncar_tx_cells --stage core --gpu-fraction 0.1 --skip-done
+    python -m experiments.src.transfer_score_cells --stage gpu-full --skip-done
+    python -m experiments.src.transfer_score_cells --stage core --gpu-fraction 0.1 --skip-done
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ import os
 import subprocess
 import sys
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 PREFIX = "transfer-ncar-2026-11/cells"
 ROLLED = ("linearar1d", "residuallinearar1d", "vanillalstm1d", "residualvanillalstm", "linearar2d", "residuallinearar2d", "vanillalstm",
@@ -30,7 +31,7 @@ ROLLED = ("linearar1d", "residuallinearar1d", "vanillalstm1d", "residualvanillal
 DIRECT_CORE = ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear", "linearar2d", "residuallinearar2d",
                # added 11-12 22:30 UTC: every other 15-minute direct model with finals in S3 (Part 1 ran the first three, and
                # DeepSPred had no transfer run; iTransformer left out on request). Separate jobs (--models), so running jobs are not duplicated.
-               "patchtst_noinorm", "patchtst_nopatch", "residualnonlinear2d", "deepspred2d")
+               "patchtst_noinorm", "patchtst_nopatch", "deepspred2d")
 DIRECT_LLM = ("timellm", "ofa", "moment_lp", "timeran_lp", "ofa_rand", "ofa_scratch")
 SEEDS = {"temporalconvnet": (40, 41, 43, 44), "timellm": (40, 41, 42)}
 DEFAULT_SEEDS = (40, 41, 42, 43, 44)
@@ -40,8 +41,8 @@ JULY_ITEM9 = {"ofa": ("600_800",), "moment_lp": ("600_800",), "timellm": ("600_8
 
 
 def group_targets(root: str, group: str, bands: list[str]) -> list[dict[str, Any]]:
-    from training.ray import transfer_all as ta
-    from training.ray.ncar_cells import core_targets
+    from experiments.src import transfer_all as ta
+    from experiments.src.transfer_cells import core_targets
 
     if group == "external":
         return ta.targets(root, ["cosmos", "aerpaw", "ara"], bands, ta.EXTERNAL_INTERVALS, core=False)
@@ -57,7 +58,7 @@ def group_targets(root: str, group: str, bands: list[str]) -> list[dict[str, Any
 
 
 def model_groups(client, bucket: str, stage: str, bands: list[str], models: list[str] | None, horizons: list[int]) -> list[list[dict]]:
-    from training.ray.inference_benchmark import discover_sources
+    from experiments.src.inference_benchmark import discover_sources
 
     out: list[list[dict]] = []
     if stage == "core":
@@ -79,9 +80,9 @@ def model_groups(client, bucket: str, stage: str, bands: list[str], models: list
 
 def build_jobs(root: str, groups: list[str], model_sets: list[list[dict]], targets_filter: list[str] | None,
                july_item9: bool = False) -> list[dict[str, Any]]:
-    from training.common.transfer_regimes import intrinsic_class
-    from training.ray import transfer_all as ta
-    from training.ray.ncar_cells import LEVEL_KEEPING
+    from experiments.src.transfer_regimes import intrinsic_class
+    from experiments.src import transfer_all as ta
+    from experiments.src.transfer_cells import LEVEL_KEEPING
 
     bands = sorted({g[0]["band"] for g in model_sets})
     jobs = []
@@ -124,14 +125,14 @@ def main(argv=None) -> None:
     p.add_argument("--prefix", default=PREFIX)
     p.add_argument("--code-revision", default=None, help="the commit synced to the cluster (recorded in every summary)")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     os.chdir(a.repo_root)
     import ray
 
-    from training.ray import transfer_all as ta
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src import transfer_all as ta
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     revision = a.code_revision or "unknown"            # the NCAR snapshot is not a git clone: pass the synced commit

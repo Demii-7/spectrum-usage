@@ -18,7 +18,7 @@ import torch.nn as nn
 
 #--- Ensure Python Can properly find custom modules ---
 # Locate Root folder 3 directories up from current location
-ROOT = Path(__file__).resolve().parents[2] 
+ROOT = Path(__file__).resolve().parents[1] 
 
 # Check if root folder begins file path so that modules can be found
 if str(ROOT) not in sys.path:
@@ -35,23 +35,23 @@ if str(SCRIPT_DIR) not in sys.path:
 
 #--- Import custom utilities--- 
 # Loads global yaml configuration file
-from training.common.config import load_config, model_names, unique_run_dir
+from benchmark.config import load_config, model_names, unique_run_dir
 
 # Helper for runtime functions: GPU/CPU Compute Check, metric logging, and clean formatting of UTC dates.
-from training.common.runtime import device_for, epoch_log_row, timestamp_utc
+from benchmark.runtime import device_for, epoch_log_row, timestamp_utc
 
 # Helper utilities for  directory creation
-from training.common.results import prepare_output_dirs
+from benchmark.results import prepare_output_dirs
 
 # Helper utilities that identify tracking specs and load raw .npz or .csv multi-frequency grid arrays into memory.
-from training.common.data import chunk_specs, frequency_range_mask, load_chunk
+from benchmark.data import chunk_specs, frequency_range_mask, load_chunk
 
 #Helper for Model forecasting
-from training.common.forecasting import forecast, make_rollout_remask
-from training.common.run_costs import (
+from benchmark.forecasting import forecast, make_rollout_remask
+from benchmark.run_costs import (
     INFERENCE_BATCH, collect_run_costs, reset_peak_memory, write_run_costs,
 )
-from training.common.validation_diagnostics import (
+from benchmark.validation_diagnostics import (
     max_abs_prediction_by_horizon,
     prediction_diagnostic_log,
     prediction_guard_status,
@@ -59,24 +59,23 @@ from training.common.validation_diagnostics import (
 )
 
 # Helper utilities for model construction
-from training.common.model_factory import (
+from benchmark.model_factory import (
     SUPPORTED_MODELS,
     build_model,
 )
-from models.ConvLSTM_FM import pretrain_backbone
-from training.common.specialized_models import (
+from benchmark.specialized_models import (
     SPECIALIZED_MODELS,
     train_specialized_chunk,
 )
 
 # Helper for dataloading
-from training.common.windowing import (
+from benchmark.windowing import (
     build_window_loaders,
 )
-from training.common.data_loader import seed_everything
-from training.common.training_events import TrainingCallback, emit_training_event
-from training.common.config import resolve_path
-from training.common.map_builder import find_site_grid_indices
+from benchmark.data_loader import seed_everything
+from benchmark.training_events import TrainingCallback, emit_training_event
+from benchmark.config import resolve_path
+from benchmark.maps import find_site_grid_indices
 
 def train_model(
     model_name: str,
@@ -102,7 +101,7 @@ def train_model(
     train_cfg = config[model_name]["train"]
     convlstm_guard_threshold = (
         prediction_guard_threshold(train_cfg)
-        if model_name in ("convlstm", "residualconvlstm", "convlstmfm")
+        if model_name in ("convlstm", "residualconvlstm")
         else None
     )
 
@@ -204,21 +203,6 @@ def train_model(
     rollout_remask = make_rollout_remask(config, frequencies, device)
 
     pretraining_metadata = None
-    if model_name == "convlstmfm":
-        pretrain_epochs = int(model_cfg.get("pretrain_epochs", 0))
-        if pretrain_epochs > 0:
-            pretraining_metadata = pretrain_backbone(
-                model,
-                train_loader,
-                epochs=pretrain_epochs,
-                mask_ratio=float(model_cfg.get("pretrain_mask_ratio", 0.2)),
-                learning_rate=float(model_cfg.get("pretrain_learning_rate", 1e-3)),
-                mask_mode=str(model_cfg.get("pretrain_mask_mode", "tokens")),
-                callback=callback,
-                chunk_id=chunk_id,
-            )
-            if bool(model_cfg.get("freeze_backbone_after_pretrain", False)):
-                model.freeze_backbone()
 
     # Mean squared error between predictions and targets (train.loss: mae selects the absolute error instead; the metric
     # we report is MAE in dB, so this removes the loss/metric mismatch for models that are otherwise unchanged).
@@ -923,115 +907,65 @@ def train_one_model(
         })
 
         # Write training logs
-        if model_name == "tss_lcd":
-            training_results["autoencoder"]["log_frame"].to_csv(
-                out / f"{chunk.chunk_id}_autoencoder_training_log.csv",
-                index=False,
-            )
-            training_results["condition_constructor"]["log_frame"].to_csv(
-                out / f"{chunk.chunk_id}_condition_training_log.csv",
-                index=False,
-            )
-            training_results["diffusion"]["log_frame"].to_csv(
-                out / f"{chunk.chunk_id}_diffusion_training_log.csv",
-                index=False,
-            )
+        training_results["log_frame"].to_csv(
+            out / f"{chunk.chunk_id}_training_log.csv",
+            index=False,
+        )
 
-            summary_lines = [
-                f"Model: tss_lcd",
-                f"Chunk: {chunk.chunk_id}",
-                "",
-                "Autoencoder",
-                f"  Best epoch: {training_results['autoencoder']['best_epoch']}",
-                f"  Best val loss: {training_results['autoencoder']['best_val_loss']:.6f}",
-                f"  Epochs completed: {training_results['autoencoder']['epochs_completed']}",
-                "",
-                "Condition Constructor",
-                f"  Best epoch: {training_results['condition_constructor']['best_epoch']}",
-                f"  Best val loss: {training_results['condition_constructor']['best_val_loss']:.6f}",
-                f"  Epochs completed: {training_results['condition_constructor']['epochs_completed']}",
-                "",
-                "Diffusion",
-                f"  Best epoch: {training_results['diffusion']['best_epoch']}",
-                f"  Best val loss: {training_results['diffusion']['best_val_loss']:.6f}",
-                f"  Epochs completed: {training_results['diffusion']['epochs_completed']}",
-            ]
+        summary_lines = [
+            f"Model: {model_name}",
+            f"Chunk: {chunk.chunk_id}",
+            f"Epochs completed: {training_results['epochs_completed']}",
+            "",
+            f"Best epoch: {training_results['best_epoch']}",
+            f"Best validation loss: {training_results['best_val_loss']:.6f}",
+            (
+                "Training loss at best epoch: "
+                f"{training_results['train_loss_at_best_epoch']:.6f}"
+            ),
+            (
+                "Loss gap at best epoch: "
+                f"{training_results['best_epoch_loss_gap']:.6f}"
+            ),
+            "",
+            f"Best training loss: {training_results['best_train_loss']:.6f}",
+            f"Final training loss: {training_results['final_train_loss']:.6f}",
+            f"Final validation loss: {training_results['final_val_loss']:.6f}",
+            (
+                "Average training loss: "
+                f"{training_results['average_train_loss']:.6f}"
+            ),
+            (
+                "Average validation loss: "
+                f"{training_results['average_val_loss']:.6f}"
+            ),
+            "",
+            (
+                "Average epoch time: "
+                f"{training_results['average_epoch_time_sec']:.2f} seconds"
+            ),
+            (
+                "Fastest epoch time: "
+                f"{training_results['fastest_epoch_time_sec']:.2f} seconds"
+            ),
+            (
+                "Slowest epoch time: "
+                f"{training_results['slowest_epoch_time_sec']:.2f} seconds"
+            ),
+            (
+                "Total training time: "
+                f"{training_results['training_duration_sec']:.2f} seconds"
+            ),
+            "",
+            f"Training started: {training_results['training_start_time']}",
+            f"Training ended: {training_results['training_end_time']}",
+        ]
 
-            checkpoint_training_results = {
-                "model_name": "tss_lcd",
-                "autoencoder": {
-                    k: v for k, v in training_results["autoencoder"].items()
-                    if k != "log_frame" and k != "best_checkpoint"
-                },
-                "condition_constructor": {
-                    k: v for k, v in training_results["condition_constructor"].items()
-                    if k != "log_frame"
-                },
-                "diffusion": {
-                    k: v for k, v in training_results["diffusion"].items()
-                    if k != "log_frame"
-                },
-            }
-        else:
-            training_results["log_frame"].to_csv(
-                out / f"{chunk.chunk_id}_training_log.csv",
-                index=False,
-            )
-
-            summary_lines = [
-                f"Model: {model_name}",
-                f"Chunk: {chunk.chunk_id}",
-                f"Epochs completed: {training_results['epochs_completed']}",
-                "",
-                f"Best epoch: {training_results['best_epoch']}",
-                f"Best validation loss: {training_results['best_val_loss']:.6f}",
-                (
-                    "Training loss at best epoch: "
-                    f"{training_results['train_loss_at_best_epoch']:.6f}"
-                ),
-                (
-                    "Loss gap at best epoch: "
-                    f"{training_results['best_epoch_loss_gap']:.6f}"
-                ),
-                "",
-                f"Best training loss: {training_results['best_train_loss']:.6f}",
-                f"Final training loss: {training_results['final_train_loss']:.6f}",
-                f"Final validation loss: {training_results['final_val_loss']:.6f}",
-                (
-                    "Average training loss: "
-                    f"{training_results['average_train_loss']:.6f}"
-                ),
-                (
-                    "Average validation loss: "
-                    f"{training_results['average_val_loss']:.6f}"
-                ),
-                "",
-                (
-                    "Average epoch time: "
-                    f"{training_results['average_epoch_time_sec']:.2f} seconds"
-                ),
-                (
-                    "Fastest epoch time: "
-                    f"{training_results['fastest_epoch_time_sec']:.2f} seconds"
-                ),
-                (
-                    "Slowest epoch time: "
-                    f"{training_results['slowest_epoch_time_sec']:.2f} seconds"
-                ),
-                (
-                    "Total training time: "
-                    f"{training_results['training_duration_sec']:.2f} seconds"
-                ),
-                "",
-                f"Training started: {training_results['training_start_time']}",
-                f"Training ended: {training_results['training_end_time']}",
-            ]
-
-            checkpoint_training_results = {
-                key: value
-                for key, value in training_results.items()
-                if key != "log_frame"
-            }
+        checkpoint_training_results = {
+            key: value
+            for key, value in training_results.items()
+            if key != "log_frame"
+        }
 
         (
             out / f"{chunk.chunk_id}_training_summary.txt"

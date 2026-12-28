@@ -28,7 +28,7 @@ MIN_CALIBRATION_ROWS = 48
 FULL_INTRINSIC = frozenset({"revinmlp", "patchtst", "patchtst_joint", "patchtst_nopatch", "ofa", "ofa_rand", "ofa_scratch", "timellm",
                             "timeran_lp", "moment_lp"})
 # The residual heads scale their correction by the window's scale and keep the level (partial).
-PARTIAL_INTRINSIC = frozenset({"residuallinearar1d", "residuallinearar2d", "residualvanillalstm", "residualnonlinear2d"})
+PARTIAL_INTRINSIC = frozenset({"residuallinearar1d", "residuallinearar2d", "residualvanillalstm"})
 
 
 def intrinsic_class(model: str) -> str:

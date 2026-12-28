@@ -83,7 +83,7 @@ def inference_timing(
     """Median wall time of the shared forecast call on one small batch."""
     import torch
 
-    from training.common.forecasting import forecast
+    from benchmark.forecasting import forecast
 
     was_training = model.training
     model.eval()

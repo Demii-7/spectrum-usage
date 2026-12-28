@@ -1,13 +1,13 @@
 """NCAR transfer batch, item 3: rescore the saved target-trained RevIN-MLP finals (AERPAW/ARA/COSMOS) with per-window arrays.
 
-The original runs (``training.ray.transfer_external_target_trained``, prefix ``transfer-external-target-trained``) kept only aggregate
+The original runs (``experiments.src.transfer_external_target_trained``, prefix ``transfer-external-target-trained``) kept only aggregate
 metrics. This loads each saved checkpoint (``weights_key`` of the record), rebuilds the identical evaluation config (same tuned winner, same
 60/15/25 chronological split, test windows with history inside the test partition) and runs the same evaluator, without training. Per cell
 it writes, in the ``ncar_cells`` format, ``forecasts.npz`` (origin = last observed step, epoch seconds) and ``per_bin.csv`` plus a
 ``summary.json`` that also carries the stored MAE/MSE and the difference (a reproduction check), under
 ``transfer-ncar-2026-11/item3/target-trained/<platform>/<site>/<run>/<band>/h<h>/seed-<n>/``.
 
-    python -m training.ray.ncar_target_trained --skip-done --gpu-fraction 0.1 --max-parallel 8
+    python -m experiments.src.transfer_score_target_trained --skip-done --gpu-fraction 0.1 --max-parallel 8
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 SOURCE = "transfer-external-target-trained"
 PREFIX = "transfer-ncar-2026-11/item3/target-trained"
@@ -36,12 +37,12 @@ def job(r: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     root = args["repo_root"]
     os.chdir(root)
     sys.path.insert(0, root)
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.ray import ncar_cells
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.transfer_external import convert, converted_path
-    from training.ray.transfer_external_target_trained import LOOKBACK, apply_target, split_rows
-    from training.ray.tune_direct import build_config
+    from benchmark.evaluate import evaluate_one_model
+    from experiments.src import transfer_cells as ncar_cells
+    from benchmark.storage import spectrum_s3_client
+    from experiments.src.transfer_external import convert, converted_path
+    from experiments.src.transfer_external_target_trained import LOOKBACK, apply_target, split_rows
+    from benchmark.tune_direct import build_config
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     t = {k: r[k] for k in ("platform", "site", "run", "band")}
@@ -101,13 +102,13 @@ def main(argv=None) -> None:
     p.add_argument("--skip-done", action="store_true")
     p.add_argument("--code-revision", default=None)
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     a = p.parse_args(argv)
     sys.path.insert(0, a.repo_root)
     os.chdir(a.repo_root)
     import ray
 
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     keys = [o["Key"] for pg in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=SOURCE + "/")

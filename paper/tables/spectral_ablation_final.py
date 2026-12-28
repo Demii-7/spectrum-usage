@@ -1,13 +1,13 @@
 """Do models use spectral context? Full-band input against region-only input (other bins replaced by noise-floor values), October benchmark.
 
-Reads the records of ``training.ray.spectral_context_fixed`` (``oct2026-spectral-context/`` at 1 minute, ``oct2026-spectral-context-15min/``
+Reads the records of ``experiments.src.spectral_context_fixed`` (``oct2026-spectral-context/`` at 1 minute, ``oct2026-spectral-context-15min/``
 at 15 minutes; seeds 40-42; five 2D models; the 13 regions of ``plan_regions_600_800.csv`` minus the noise-floor regions are those the
 driver ran). For every (model, region) the paired difference ``region_only - full_context`` in test MAE (dB, mean over the horizons,
 averaged over seeds) is the effect of removing the out-of-region bins; positive = the models used spectral context. Per model: the mean
 of the per-region differences (each region counted once, whatever its width), the bin-weighted mean, the number of regions where
 removing the context hurts, and a bootstrap interval over regions (2,000 resamples). Needs the SPECTRUM_S3_* environment.
 
-    python evaluation/analysis/spectral_ablation_final.py [--out evaluation/results/spectral_ablation_final.csv]
+    python paper/tables/spectral_ablation_final.py [--out paper/results/spectral_ablation_final.csv]
 """
 from __future__ import annotations
 
@@ -21,11 +21,11 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
-STRONG_PREFIX = "oct2026-spectral-context-15min-strong/"                      # direct models (training.ray.spectral_context_direct)
+STRONG_PREFIX = "oct2026-spectral-context-15min-strong/"                      # direct models (experiments.src.spectral_context_direct)
 TUNED_2D = {"600_800": "oct2026-spectral-context-15min-tuned/", "2400_2600": "oct2026-spectral-context-15min-tuned-2400_2600/"}  # tuned 2D models
-TSSLCD_PREFIX = "oct2026-spectral-context-15min-tsslcd/"                      # TSS-LCD (training.ray.tsslcd_spectral_ablation): <band>/full_context/ and <band>/region_only/<region>/
+TSSLCD_PREFIX = "oct2026-spectral-context-15min-tsslcd/"                      # TSS-LCD (experiments.src.tsslcd_spectral_ablation): <band>/full_context/ and <band>/region_only/<region>/
 PLAN_FILES = {"600_800": "plan_regions_600_800.csv", "2400_2600": "plan_regions_2400_2600.csv"}
 NOTES = {"tsslcd": "TSS-LCD has no per-bin loss: full_context = the full-band default final (eval-only rescoring), region_only = a new run trained and scored with the "
                    "out-of-region bins (inputs and targets) replaced by noise-floor noise; the loss spans all 800 columns, only the region's bins are scored; "
@@ -120,7 +120,7 @@ def in_distribution(bucket: str = "spectrum") -> pd.DataFrame:
                 out[(band, model)] = (float(g["mean"].mean()), "part1_per_horizon_15min.csv")
     client = spectrum_s3_client()
     for band in ("600_800", "2400_2600"):
-        for model in ("revinmlp", "patchtst", "revinmlp_mix", "itransformer", "patchtst_joint"):
+        for model in ("revinmlp", "patchtst", "revinmlp_mix", "patchtst_joint"):
             if (band, model) in out:
                 continue
             records = [r for r in _records(client, bucket, f"direct-tuning/15min/{band}/{model}/finals/") if r.get("ok")]
@@ -186,12 +186,12 @@ def strong_main(out_path: str) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--out", default="evaluation/results/spectral_ablation_final.csv")
+    parser.add_argument("--out", default="paper/results/spectral_ablation_final.csv")
     parser.add_argument("--strong", action="store_true",
                         help="15-minute ablation of the strong cross-frequency models and the 2400-2600 tuned 2D models; writes spectral_ablation_strong(.csv|_by_region.csv)")
     args = parser.parse_args()
     if args.strong:
-        strong_main(args.out if args.out != "evaluation/results/spectral_ablation_final.csv" else "evaluation/results/spectral_ablation_strong.csv")
+        strong_main(args.out if args.out != "paper/results/spectral_ablation_final.csv" else "paper/results/spectral_ablation_strong.csv")
         return
     frame = load()
     metric = "test_mean_horizon_mae_db"

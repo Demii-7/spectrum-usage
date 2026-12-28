@@ -7,7 +7,7 @@ available for the neural models). Per model and band, on identical origins, seed
 (1) nearest_cell minus as_evaluated receiver MAE (per receiver and pooled, mean over t+4/12/24/48 and per horizon);
 (2) the gap to the per-receiver 2D ResidualLinearAR final and to persistence under both readouts (4D model minus the other model).
 
-    python evaluation/analysis/spatial15_nearest_neural.py [--out evaluation/results/spatial15_nearest_neural] [--upload]
+    python paper/tables/spatial15_nearest_neural.py [--out paper/results/spatial15_nearest_neural] [--upload]
 """
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import neighbor_value as nv  # noqa: E402
 import spatial15_nearest_readout as nr  # noqa: E402
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 MODELS = ("stsprednet", "residualconvlstm", "dswinlstm_i")
 VARIANT = "core4-p2"
@@ -53,7 +53,7 @@ def series(cs, receiver):
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--out", default="evaluation/results/spatial15_nearest_neural")
+    p.add_argument("--out", default="paper/results/spatial15_nearest_neural")
     p.add_argument("--upload", action="store_true")
     a = p.parse_args()
     client = spectrum_s3_client()

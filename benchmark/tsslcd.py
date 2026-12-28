@@ -7,7 +7,7 @@ test script hard-codes both windows to 1 = off; their reported numbers come from
 off in their code. Here both are settings, and everything else follows the benchmark protocol:
 
 * data: 4 core receivers x 200 bins (600-800 MHz) = 800 columns, receiver-major, aligned on common minutes; short gaps
-  (<= 9 min) interpolated; train / validation / test ranges as ``training/configs/oct2026/ray_tuning_2d.yaml`` with the
+  (<= 9 min) interpolated; train / validation / test ranges as ``configs/search_spaces/ray_tuning_2d.yaml`` with the
   final test range; windows never cross a gap or a partition boundary;
 * the authors' min-max scaler, **fit on the training partition only** (their code fits it on whichever file it loads);
 * the authors' model (``models/tsslcd_authors``), their three training stages, losses, learning rate and sampler; lookback 60
@@ -26,7 +26,7 @@ against two ground truths: the series the model was trained to predict (``model_
 with the eval-time GT smoothing applied; the authors' protocol) and the raw unfiltered measurement (``raw_target``: the
 only one that is comparable across settings).
 
-    python -m training.ray.tsslcd_authors --savgol off centered --seeds 40 41 42 43 44
+    python -m benchmark.tsslcd --savgol off centered --seeds 40 41 42 43 44
 
 Eval-only mode (``--eval-only --weights-prefix <source output prefix> --test-start T0 --test-end T1 --output-prefix <new prefix>``): no training;
 the three saved networks of each (savgol, seed) run of the source prefix (``<prefix>/weights/savgol-X/seed-N/{ae_ctx,ae_fut,diffusion}.pth``,
@@ -46,6 +46,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 SITES = ("humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1")
 RUNS = {"train": "20261015T1434Z", "validation": "20261025T1355Z", "test": "20261025T1355Z"}
@@ -160,7 +161,7 @@ def apply_input_offset(values: np.ndarray, offset_db: float) -> np.ndarray:
 def region_mask_params(train_values: np.ndarray, n_sites: int, n_bins: int, frequencies: np.ndarray, calibration_ranges,
                        quantile: float = 0.05, minimum_std_db: float = 0.05) -> list[tuple[float, float]]:
     """Per-receiver (centre, std) of the replacement noise, estimated on the training rows' calibration (noise-floor) bins: the same estimator as
-    ``training.common.data.apply_2d_spectral_mask`` ('low_tail_gaussian'), applied to each receiver's 200-column block."""
+    ``benchmark.data.apply_2d_spectral_mask`` ('low_tail_gaussian'), applied to each receiver's 200-column block."""
     calibration = np.zeros(n_bins, dtype=bool)
     for start, stop in calibration_ranges:
         calibration |= (frequencies >= float(start)) & (frequencies <= float(stop))
@@ -206,7 +207,7 @@ def build_partition(root: str, partition: str, scaler: MinMax | None, savgol: st
         if columns.any():
             values[:, columns] = np.roll(values[:, columns], int(input_shift["shift"]), axis=0)
     elif input_shift:                      # frozen-input frequency ablation: the bins outside a region replaced by the same bins shifted in time (all receivers), before the scaler
-        from training.common.frequency_shift import shift_other_bins_multi_receiver
+        from experiments.src.frequency_shift import shift_other_bins_multi_receiver
         values = shift_other_bins_multi_receiver(values, input_shift["in_region"], int(input_shift["shift"]))
     if spectral_mask:                      # region-only ablation: the other bins (inputs AND targets) become noise-floor noise, before the scaler is fit
         values = apply_region_mask(values, spectral_mask["keep"], spectral_mask["params"], spectral_mask["n_bins"],
@@ -294,11 +295,11 @@ def score_grid(pred_h: np.ndarray, gt_model_h: np.ndarray, gt_raw_h: np.ndarray,
 # ------------------------------------------------------------------------------------------------------ training
 def offset_sweep(args, build, scaler, savgol, band, profile, partition, test_starts, batch, masked, nets, device, seed, base_pred, horizons, context):
     """Offset response of a frozen model: add c dB to every raw input value (all four receivers, before the scaler), sample the forecasts with the
-    SAME sampler seed and origins as the unshifted run, and return {receiver: rows} (rows as ``training.ray.offset_response.response_rows``;
+    SAME sampler seed and origins as the unshifted run, and return {receiver: rows} (rows as ``experiments.src.offset_response.response_rows``;
     shift = forecast(c) - forecast(0) in dB per (window, bin), gain = shift / c) for the horizons 4/12/24/48."""
     import torch
 
-    from training.ray.offset_response import response_rows
+    from experiments.src.offset_response import response_rows
 
     ae_ctx, ae_fut, diffusion, inference = nets
     columns = base_pred.shape[2]
@@ -334,7 +335,7 @@ def freq_sweep(args, build, scaler, savgol, band, profile, partition, test_start
     import pandas as pd
     import torch
 
-    from training.common.frequency_shift import band_frequencies, region_mask
+    from experiments.src.frequency_shift import band_frequencies, region_mask
 
     ae_ctx, ae_fut, diffusion, inference = nets
     columns = base_pred.shape[2]
@@ -368,7 +369,7 @@ def freq_sweep(args, build, scaler, savgol, band, profile, partition, test_start
 
 
 def freq_sweep_classes(args, build, scaler, savgol, band, profile, partition, test_starts, batch, masked, nets, device, seed, base_pred, gt_raw, horizons):
-    """Periodicity-crossed frozen-input frequency ablation (evaluation only), the TSS-LCD counterpart of ``training.ray.frequency_ablation_classes``: for each non-noise
+    """Periodicity-crossed frozen-input frequency ablation (evaluation only), the TSS-LCD counterpart of ``experiments.src.frequency_ablation_classes``: for each non-noise
     region, disturbed set (all / P_only / N_only / noise_only, class per receiver and bin from analysis-inputs/bin_periodicity_classes.csv) and disturbance (shift96, shift192,
     shift144, shift210 or level), the raw inputs of the disturbed columns at the four receivers are replaced (before the scaler fit on the unshifted training partition; ``level``:
     each disturbed column replaced by its mean over the input window), the forecasts are sampled with the SAME sampler seed and origins as the unshifted run, and the region's
@@ -378,8 +379,8 @@ def freq_sweep_classes(args, build, scaler, savgol, band, profile, partition, te
     import pandas as pd
     import torch
 
-    from training.common.frequency_shift import (SHIFT_STEPS, band_frequencies, class_bin_sums, disturbed_mask, region_mask)
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.frequency_shift import (SHIFT_STEPS, band_frequencies, class_bin_sums, disturbed_mask, region_mask)
+    from benchmark.storage import spectrum_s3_client
 
     ae_ctx, ae_fut, diffusion, inference = nets
     columns = base_pred.shape[2]
@@ -515,9 +516,9 @@ def run_one(args: dict[str, Any]) -> dict[str, Any]:
 
     root = args["repo_root"]
     sys.path.insert(0, root)
-    from models.tsslcd_authors.Context2CondNew import ContextTransformerAE
-    from models.tsslcd_authors.F2Cnet import FutureAutoencoder
-    from models.tsslcd_authors.NoiseNet import DiffusionModel, inference
+    from benchmark.tsslcd_upstream import ContextTransformerAE
+    from benchmark.tsslcd_upstream import FutureAutoencoder
+    from benchmark.tsslcd_upstream import DiffusionModel, inference
 
     device = torch.device("cuda" if torch.cuda.is_available() and args.get("device") != "cpu" else "cpu")
     seed, savgol = int(args["seed"]), args["savgol"]
@@ -539,10 +540,10 @@ def run_one(args: dict[str, Any]) -> dict[str, Any]:
                               "eval_mask_ratio": args["eval_mask_ratio"], "sites": list(SITES)}
 
     if profile != "1min":
-        from training.ray.powder15 import ensure_powder15
+        from benchmark.powder15 import ensure_powder15
         ensure_powder15(band, root, tuple(SITES))
     spectral_mask = None
-    if args.get("mask_region"):            # region-only ablation (opt-in; see training/ray/tsslcd_spectral_ablation.py)
+    if args.get("mask_region"):            # region-only ablation (opt-in; see experiments/src/tsslcd_spectral_ablation.py)
         region = args["mask_region"]
         ref_values, _, ref_valid = load_partition(root, "train", band, profile=profile)
         n_bins = ref_values.shape[1] // len(SITES)
@@ -590,7 +591,7 @@ def run_one(args: dict[str, Any]) -> dict[str, Any]:
     if args.get("eval_only"):
         import tempfile as _tf
 
-        from training.ray.storage import spectrum_s3_client as _client
+        from benchmark.storage import spectrum_s3_client as _client
         wp = f"{args['weights_prefix'].strip('/')}/weights/savgol-{savgol}/seed-{seed}"
         with _tf.TemporaryDirectory(prefix="tsslcd-eval-only-") as scratch:
             for part, module in (("ae_ctx", ae_ctx), ("ae_fut", ae_fut), ("diffusion", diffusion)):
@@ -641,8 +642,8 @@ def run_one(args: dict[str, Any]) -> dict[str, Any]:
 
         import tempfile
 
-        from training.ray.artifacts import save_artifact
-        from training.ray.storage import spectrum_s3_client
+        from benchmark.artifacts import save_artifact
+        from benchmark.storage import spectrum_s3_client
 
         with tempfile.TemporaryDirectory(prefix="tsslcd-authors-save-") as scratch:
             for part, module in ((("ae_ctx", ae_ctx), ("ae_fut", ae_fut), ("diffusion", diffusion)) if args.get("save_weights", True) else ()):
@@ -718,7 +719,7 @@ def run_one(args: dict[str, Any]) -> dict[str, Any]:
 def job(spec: dict[str, Any]) -> dict[str, Any]:
     os.chdir(spec["repo_root"])
     sys.path.insert(0, spec["repo_root"])
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     record: dict[str, Any] = {"savgol": spec["savgol"], "seed": spec["seed"], "kind": "tsslcd_authors"}
     part = spec.get("score_partition", "test")
@@ -749,7 +750,7 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
                     Body=json.dumps(summary, default=str).encode())
             except Exception:
                 pass
-    freq_arrays = record.pop("freq_arrays", None)         # frequency-ablation per-origin arrays go to their own key (layout of training.ray.frequency_ablation)
+    freq_arrays = record.pop("freq_arrays", None)         # frequency-ablation per-origin arrays go to their own key (layout of experiments.src.frequency_ablation)
     if freq_arrays:
         import io as _io
 
@@ -769,7 +770,7 @@ def job(spec: dict[str, Any]) -> dict[str, Any]:
                  "wall_seconds": record.get("wall_seconds"), "ok": bool(record.get("ok"))}, default=str).encode())
         except Exception:
             pass
-    class_arrays = record.pop("freq_classes_arrays", None)     # class-crossed frequency ablation: layout of training.ray.frequency_ablation_classes (per receiver)
+    class_arrays = record.pop("freq_classes_arrays", None)     # class-crossed frequency ablation: layout of experiments.src.frequency_ablation_classes (per receiver)
     if class_arrays:
         import io as _io
 
@@ -837,7 +838,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="tsslcd-authors-results")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     return p.parse_args(argv)
 
 
@@ -846,7 +847,7 @@ def main(argv=None) -> None:
 
     args = parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     eval_smooth = [parse_eval_smooth(s) for s in (args.eval_smooth or DEFAULT_EVAL_SMOOTH)]
@@ -893,12 +894,12 @@ def main(argv=None) -> None:
                 if args.freq_classes_prefix:
                     extra.update(freq_classes_prefix=args.freq_classes_prefix, freq_tag=args.freq_tag, source_metrics=source.get("metrics"),
                                  freq_max_regions=args.freq_max_regions,
-                                 freq_plan={"600_800": "evaluation/analysis/plan_regions_600_800.csv",
-                                            "2400_2600": "evaluation/analysis/plan_regions_2400_2600.csv"}[extra["band"]])
+                                 freq_plan={"600_800": "paper/results/plan_regions_600_800.csv",
+                                            "2400_2600": "paper/results/plan_regions_2400_2600.csv"}[extra["band"]])
                 if args.freq_shift_prefix:
                     extra.update(freq_shift_prefix=args.freq_shift_prefix, freq_tag=args.freq_tag, source_metrics=source.get("metrics"),
-                                 freq_plan={"600_800": "evaluation/analysis/plan_regions_600_800.csv",
-                                            "2400_2600": "evaluation/analysis/plan_regions_2400_2600.csv"}[extra["band"]])
+                                 freq_plan={"600_800": "paper/results/plan_regions_600_800.csv",
+                                            "2400_2600": "paper/results/plan_regions_2400_2600.csv"}[extra["band"]])
             specs.append({"savgol": savgol, "seed": seed, "repo_root": args.repo_root, "bucket": bucket,
                           "output_prefix": args.output_prefix, "device": args.device,
                           "epochs": {"ctx": args.epochs_ctx, "fut": args.epochs_fut, "diff": args.epochs_diff},

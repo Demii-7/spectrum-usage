@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Evaluate a first-commit-campaign checkpoint with the UPSTREAM code.
 
-The first-commit campaign (/home/cc/TSS-LCD) trained the authors' d2d4f29
+The first-commit campaign trained the authors' d2d4f29
 modules; the upstream/ copies here are byte-identical (F2Cconv1d.py was
 renamed F2Cnet.py at HEAD; Context2CondNew.py carries only the inert
 TSSLCD_ABLATE guards). The checkpoints therefore load directly, and this
@@ -39,8 +39,8 @@ if args.ablate:
     os.environ['TSSLCD_ABLATE'] = args.ablate      # must be set BEFORE the import
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
-sys.path.insert(0, os.path.join(HERE, 'upstream'))   # the authors' modules
+REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
+sys.path.insert(0, os.path.join(REPO, 'third_party', 'TSS-LCD'))   # the authors' modules
 
 import numpy as np                                   # noqa: E402
 import pandas as pd                                  # noqa: E402

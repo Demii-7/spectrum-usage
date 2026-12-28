@@ -10,7 +10,7 @@ import re
 import numpy as np
 import pandas as pd
 
-from training.common.preprocessing import SequenceSegment
+from benchmark.preprocessing import SequenceSegment
 
 
 @dataclass(frozen=True)

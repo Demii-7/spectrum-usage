@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any, Mapping
 
-from .spaces import Domain, choice, loguniform
+from benchmark.spaces import Domain, choice, loguniform
 
 
 PRIMARY_OBJECTIVE = "val_mean_horizon_mae_db"
@@ -198,7 +198,7 @@ def _blocked(name: str, representation: str, reason: str, *, gpu: float = 1.0) -
 
 
 _specs = [
-    _reference("arima", "2d", reason="Classical reference; integrated training does not optimize an HPO parameter."),
+    
     _tunable("vanillalstm", "2d", (
         _bundle(**{"model.hidden_size": 8, "model.num_layers": 1, "model.dropout": 0.0}),
         _bundle(**{"model.hidden_size": 32, "model.num_layers": 1, "model.dropout": 0.0}),
@@ -304,12 +304,7 @@ _specs = [
             "architecture": _bundle(**{"model.hidden_channels": [16, 32], "model.num_encoder_layers": 2, "model.kernel_size": [[1, 3], [1, 1]], "model.decoder_hidden_channels": 16, "model.decoder_kernel_size": [1, 1], "model.decoder_lstm_hidden": 64, "model.dropout": 0.1}),
             "train.learning_rate": 2e-4, "train.weight_decay": 4e-3, "train.batch_size": 4,
         }}),
-    _tunable("convlstmfm", "4d", (
-        _bundle(**{"model.hidden_channels": [8], "model.num_layers": 1, "model.kernel_size": [[3, 3]], "model.dropout": 0.0, "model.pretrain_epochs": 2, "model.pretrain_mask_ratio": 0.1}),
-        _bundle(**{"model.hidden_channels": [16, 16], "model.num_layers": 2, "model.kernel_size": [[3, 3], [3, 3]], "model.dropout": 0.1, "model.pretrain_epochs": 10, "model.pretrain_mask_ratio": 0.2}),
-        _bundle(**{"model.hidden_channels": [64, 64, 64, 64, 64], "model.num_layers": 5, "model.kernel_size": [[3, 3]] * 5, "model.dropout": 0.1, "model.pretrain_epochs": 20, "model.pretrain_mask_ratio": 0.2}),
-    ), gpu=0.5, optimizer_space=_OPTIMIZER_MAP,
-        anchor_optimizer={"train.learning_rate": 1e-4, "train.weight_decay": 4e-3, "train.batch_size": 2}),
+    
     _tunable("dswinlstm_i", "4d", (
         _bundle(**{"model.embed_dim": 8, "model.hidden_dims": [8, 16], "model.encoder_units": 2, "model.decoder_units": 2, "model.swin_depths": [1, 1, 1, 1], "model.num_heads": [1, 2, 2, 1], "model.window_size": 2}),
         _bundle(**{"model.embed_dim": 16, "model.hidden_dims": [16, 32], "model.encoder_units": 2, "model.decoder_units": 2, "model.swin_depths": [1, 2, 2, 1], "model.num_heads": [1, 2, 2, 1], "model.window_size": 2}),
@@ -343,39 +338,6 @@ for family in ("lookbackmean",):
             f"{family}{dimension}", dimension, reason="Parameter-free reference."
         ))
 
-_specs.append(_tunable("tss_lcd", "2d", (
-    _bundle(**{
-        "model.latent_dim": 16, "model.hidden_dim": 64,
-        "model.attention_heads": 2, "model.num_attention_layers": 1,
-        "model.ffn_dim": 128, "model.autoencoder_num_blocks": 2,
-        "model.autoencoder_initial_channels": 16,
-        "model.nen_encoder_channels": [32, 64],
-        "model.nen_bottleneck_channels": 128, "model.nen_decoder_channels": [64, 32],
-    }),
-    _bundle(**{
-        "model.latent_dim": 32, "model.hidden_dim": 128,
-        "model.attention_heads": 4, "model.num_attention_layers": 2,
-        "model.ffn_dim": 512, "model.autoencoder_num_blocks": 3,
-        "model.autoencoder_initial_channels": 32,
-        "model.nen_encoder_channels": [64, 128],
-        "model.nen_bottleneck_channels": 256, "model.nen_decoder_channels": [128, 64],
-    }),
-    _bundle(**{
-        "model.latent_dim": 48, "model.hidden_dim": 192,
-        "model.attention_heads": 4, "model.num_attention_layers": 2,
-        "model.ffn_dim": 768, "model.autoencoder_num_blocks": 3,
-        "model.autoencoder_initial_channels": 48,
-        "model.nen_encoder_channels": [96, 192],
-        "model.nen_bottleneck_channels": 384, "model.nen_decoder_channels": [192, 96],
-    }),
-), gpu=0.5, cpu=4.0, optimizer_space=_OPTIMIZER_TSS_LCD,
-    anchor_optimizer={
-        "train.autoencoder_learning_rate": 1e-4,
-        "train.tss_learning_rate": 1e-4,
-        "train.diffusion_learning_rate": 1e-4,
-        "train.weight_decay": 0.0,
-        "train.batch_size": 16,
-    }))
 
 _specs.extend([
     _tunable("stsprednet", "4d", (
@@ -395,12 +357,7 @@ _specs.extend([
         anchor_optimizer={
             "learning_rate": 2e-4, "weight_decay": 0.0, "batch_size": 2,
         }),
-    ModelSpec(
-        "deepspred", "not_publication_ready", "blocked_exact_minute", "spectrogram",
-        _freeze_anchors({}, {}, {}), MappingProxyType({}), Resources(4.0, 1.0),
-        "DeepSPred frame output cannot currently provide exact-minute horizon evaluation.",
-        fallback_objective=None,
-    ),
+    
 ])
 
 MODEL_REGISTRY: Mapping[str, ModelSpec] = MappingProxyType({spec.name: spec for spec in _specs})

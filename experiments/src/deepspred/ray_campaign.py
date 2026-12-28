@@ -9,7 +9,7 @@ runs the script as a subprocess, and uploads its outputs to ``<prefix>/``:
     train  <name> <runner args...>       -> <prefix>/train/<name>/{record.json,log.txt}, checkpoint to checkpoints/repro/deepspred/,
                                             then scored in dB like ``score``
 
-    python -m training.DeepSPred.repro.ray_campaign --score 3c96fc0dc0cd 2fa9ff9a3d9b --train gray32-tukey224d
+    python -m experiments.src.deepspred.ray_campaign --score 3c96fc0dc0cd 2fa9ff9a3d9b --train gray32-tukey224d
 """
 from __future__ import annotations
 
@@ -23,8 +23,9 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from benchmark.paths import REPO_ROOT
 
-REPO = '/workspace/spectrum-usage'
+REPO = REPO_ROOT
 DSDIR = {'fm': 'FM-Spectrum-Dataset', 'lte': 'LTE-Spectrum-Dataset'}
 # Every node-local output goes under the untracked data/ tree: tasks run as root, and root-owned directories inside tracked paths
 # make sync-cluster-code.py fail on that host. The durable copies are on the object store (<prefix>/...).
@@ -98,14 +99,14 @@ def stage_checkpoint(client, bucket: str, sha12: str, expect_sha256: str | None)
 
 
 def build_cache(dataset_dir: Path, spec: str, scope: str, gray: bool) -> None:
-    sys.path.insert(0, f'{REPO}/training/DeepSPred/repro')
+    sys.path.insert(0, f'{REPO}/experiments/src/deepspred')
     from fm_data import load_frames_spec
     with _lock(f'cache-{dataset_dir.name}-{hashlib.sha1(f"{spec}|{scope}|{gray}".encode()).hexdigest()[:8]}'):
         load_frames_spec(dataset_dir, spec, range_scope=scope, gray=gray)
 
 
 def record_for(sha12: str) -> tuple[str, dict]:
-    records = json.loads((Path(REPO) / 'training' / 'DeepSPred' / 'repro' / 'results.json').read_text())
+    records = json.loads((Path(REPO) / 'paper' / 'results' / 'deepspred_reproduction.json').read_text())
     for key, rec in records.items():
         if isinstance(rec, dict) and str(rec.get('checkpoint', {}).get('path', '')).endswith(f'{sha12}.pt'):
             return key, rec
@@ -124,7 +125,7 @@ def _score(client, bucket: str, prefix: str, sha12: str, results: str | None = N
     ds_dir = stage_dataset(client, bucket, dataset)
     build_cache(ds_dir, m.group(1), m.group(2), '|gray' in run_key)
     out = OUT / 'dbspace' / f'{sha12}.json'
-    cmd = [sys.executable, '-u', 'training/DeepSPred/repro/dbspace_score.py', sha12, '--out', str(out)]
+    cmd = [sys.executable, '-u', 'experiments/src/deepspred/dbspace_score.py', sha12, '--out', str(out)]
     if results:
         cmd += ['--results', results]
     proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
@@ -140,7 +141,7 @@ def _score(client, bucket: str, prefix: str, sha12: str, results: str | None = N
 def task(spec: dict) -> dict:
     os.chdir(REPO)
     sys.path.insert(0, REPO)
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
     client, bucket, prefix = spectrum_s3_client(), spec['bucket'], spec['prefix']
     started = time.time()
     try:
@@ -162,7 +163,7 @@ def task(spec: dict) -> dict:
             build_cache(ds_dir, extra[1], 'full', '--gray' in extra)
             results = OUT / 'campaign' / f'{name}.json'
             results.parent.mkdir(parents=True, exist_ok=True)
-            cmd = [sys.executable, '-u', 'training/DeepSPred/repro/run_paper_faithful.py', '--data', str(ds_dir), '--horizon', horizon,
+            cmd = [sys.executable, '-u', 'experiments/src/deepspred/run_paper_faithful.py', '--data', str(ds_dir), '--horizon', horizon,
                    '--seed', str(seed), '--range-scope', 'full', '--results', str(results), *extra]
             proc = subprocess.run(cmd, cwd=REPO, capture_output=True, text=True)
             log = proc.stdout[-20000:] + proc.stderr[-6000:]

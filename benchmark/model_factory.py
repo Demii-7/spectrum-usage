@@ -38,21 +38,17 @@ import numpy as np
 import torch
 import torch.nn as nn
 SUPPORTED_MODELS = {
-    "arima",
     "spectrumllm",   # Time-LLM arm; the backbone key selects GPT-2 or BERT. build_model has
                      # handled this since the port but the name was never added here, so
                      # train_integrated refused it and the reproduction ran standalone.
     "ofa",           # GPT4TS arm: no reprogramming, no prompt, ln+wpe partially fine-tuned.
     "dlinear",       # TSLib DLinear port (models/DLinear.py), direct multi-step
     "patchtst",      # channel-independent PatchTST (models/PatchTST.py)
-    "residualnonlinear2d",  # ResidualLinearAR + nonlinear MLP correction head
     "nlinear",       # linear forecaster with last-value normalization (models/NLinear.py)
-    "itransformer",  # iTransformer (Liu et al. 2024) port, variates as tokens (models/ITransformer.py)
     "revinmlp",      # instance-normalized channel-shared MLP (models/RevINMLP.py)
     "vanillalstm",
     "vanillalstm1d",
     "convlstm",
-    "convlstmfm",
     "timeran",
     "dswinlstm_i",
     "lookbackmean1d",
@@ -71,8 +67,6 @@ SUPPORTED_MODELS = {
     "lstmattn",
     "autoformer_csa",
     "stsprednet",
-    "tss_lcd",
-    "deepspred",
     "deepspred2d",   # 3D-SwinSTB as a 2D forecaster: jet/gray frames in, colours inverted to dB out (models/DeepSPredForecaster.py)
 }
 
@@ -107,7 +101,7 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
         return SpectrumLLMForecaster(predictor_config)
 
 
-    if model_name in ("dlinear", "patchtst", "residualnonlinear2d", "nlinear", "revinmlp", "itransformer"):
+    if model_name in ("dlinear", "patchtst", "nlinear", "revinmlp"):
         if train_data.ndim != 2:
             raise ValueError(
                 f"Error! {model_name} expects training data shaped "
@@ -127,10 +121,6 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
             from models.NLinear import NLinearForecaster
 
             return NLinearForecaster(predictor_config)
-        if model_name == "itransformer":
-            from models.ITransformer import ITransformerForecaster
-
-            return ITransformerForecaster(predictor_config)
         if model_name == "revinmlp":
             from models.RevINMLP import RevINMLPForecaster
 
@@ -139,9 +129,6 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
             from models.PatchTST import PatchTSTForecaster
 
             return PatchTSTForecaster(predictor_config)
-        from models.ResidualNonlinearAutoregressive import ResidualNonlinearAutoregressiveForecaster
-
-        return ResidualNonlinearAutoregressiveForecaster(predictor_config)
 
     if model_name == "ofa":
         from models.OFA import OFAForecaster
@@ -159,8 +146,7 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
         }
         return OFAForecaster(predictor_config)
 
-    if model_name in ("temporalconvnet", "lstmattn", "arima"):
-        from models.ARIMA import ARIMAForecaster
+    if model_name in ("temporalconvnet", "lstmattn"):
         from models.LSTMAttn import LSTMAttnForecaster
         from models.TemporalConvNet import TemporalConvNetForecaster
 
@@ -178,7 +164,6 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
         model_types = {
             "temporalconvnet": TemporalConvNetForecaster,
             "lstmattn": LSTMAttnForecaster,
-            "arima": ARIMAForecaster,
         }
         return model_types[model_name](predictor_config)
 
@@ -313,33 +298,6 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
     
         return ConvLSTMForecaster(predictor_config)
 
-    if model_name == "convlstmfm":
-        from models.ConvLSTM_FM import ConvLSTMFMForecaster
-
-        if train_data.ndim != 4:
-            raise ValueError(
-                "Error! ConvLSTM-FM expects training map data shaped "
-                f"(time, height, width, channels), got {train_data.shape}"
-            )
-        predictor_config = {
-            "model": {
-                **dict(model_cfg),
-                "input_sequence_length": int(model_cfg["input_sequence_length"]),
-                "prediction_horizon": int(model_cfg["prediction_horizon"]),
-                "input_channels": int(train_data.shape[3]),
-                "grid_height": int(train_data.shape[1]),
-                "grid_width": int(train_data.shape[2]),
-            },
-        }
-        pretrain_epochs = int(model_cfg.get("pretrain_epochs", 0))
-        if pretrain_epochs > 0 and bool(model_cfg.get("freeze_backbone", False)):
-            raise ValueError(
-                "freeze_backbone conflicts with ConvLSTM-FM pretraining; use "
-                "freeze_backbone_after_pretrain instead."
-            )
-        if bool(model_cfg.get("freeze_backbone_after_pretrain", False)) and pretrain_epochs <= 0:
-            raise ValueError("freeze_backbone_after_pretrain requires pretrain_epochs > 0")
-        return ConvLSTMFMForecaster(predictor_config)
 
     if model_name == "residualconvlstm":
         from models.ResidualConvLSTM import ResidualConvLSTMForecaster
@@ -547,234 +505,7 @@ def build_model( model_name: str, config: dict[str, Any], train_data: np.ndarray
             predictor_config
         )
 
-    if model_name == "tss_lcd":
-        from models.TSSLCD import (
-            DiffusionModel,
-            LatentSpaceDecoder,
-            LatentSpaceEncoder,
-            TSSConditionConstructor,
-            TSSLCDForecaster,
-        )
 
-        if train_data.ndim != 2:
-            raise ValueError(
-                "Error! TSS-LCD expects training "
-                "data shaped (time, frequencies), "
-                f"got {train_data.shape}"
-            )
-
-        input_sequence_length = int(
-            model_cfg["input_sequence_length"]
-        )
-
-        prediction_horizon = int(
-            model_cfg["prediction_horizon"]
-        )
-
-        input_size = int(
-            train_data.shape[-1]
-        )
-
-        spatial_locations = 1
-
-        encoder = LatentSpaceEncoder(
-            T_out=prediction_horizon,
-            L=spatial_locations,
-            F=input_size,
-            latent_dim=int(
-                model_cfg["latent_dim"]
-            ),
-            num_blocks=int(
-                model_cfg.get(
-                    "autoencoder_num_blocks", 3
-                )
-            ),
-            init_channels=int(
-                model_cfg.get(
-                    "autoencoder_initial_channels", 32
-                )
-            ),
-            kernel_size=int(
-                model_cfg.get(
-                    "autoencoder_kernel_size", 3
-                )
-            ),
-            pool_kernel=int(
-                model_cfg.get(
-                    "autoencoder_pool_kernel", 2
-                )
-            ),
-            pool_stride=int(
-                model_cfg.get(
-                    "autoencoder_pool_stride", 2
-                )
-            ),
-            activation=str(
-                model_cfg.get(
-                    "autoencoder_activation", "relu"
-                )
-            ),
-        )
-
-        decoder = LatentSpaceDecoder(
-            T_out=prediction_horizon,
-            L=spatial_locations,
-            F=input_size,
-            latent_dim=int(
-                model_cfg["latent_dim"]
-            ),
-            num_blocks=int(
-                model_cfg.get(
-                    "autoencoder_num_blocks", 3
-                )
-            ),
-            init_channels=int(
-                model_cfg.get(
-                    "autoencoder_initial_channels", 32
-                )
-            ),
-            kernel_size=int(
-                model_cfg.get(
-                    "autoencoder_kernel_size", 3
-                )
-            ),
-            activation=str(
-                model_cfg.get(
-                    "autoencoder_activation", "relu"
-                )
-            ),
-        )
-
-        condition_constructor = TSSConditionConstructor(
-            T_in=input_sequence_length,
-            L=spatial_locations,
-            F=input_size,
-            hidden_dim=int(
-                model_cfg.get("hidden_dim", 256)
-            ),
-            num_heads=int(
-                model_cfg.get("attention_heads", 4)
-            ),
-            num_layers=int(
-                model_cfg.get(
-                    "num_attention_layers", 2
-                )
-            ),
-            ffn_dim=int(
-                model_cfg.get("ffn_dim", 1024)
-            ),
-            dropout=float(
-                model_cfg.get("dropout", 0.1)
-            ),
-            latent_dim=int(
-                model_cfg["latent_dim"]
-            ),
-            use_temporal=bool(
-                model_cfg.get(
-                    "use_temporal_branch", True
-                )
-            ),
-            use_spectral=bool(
-                model_cfg.get(
-                    "use_spectral_branch", True
-                )
-            ),
-            use_spatial=bool(
-                model_cfg.get(
-                    "use_spatial_branch", True
-                )
-            ),
-        )
-
-        diffusion = DiffusionModel(
-            latent_dim=int(
-                model_cfg["latent_dim"]
-            ),
-            n_timestep=int(
-                model_cfg.get(
-                    "diffusion_steps", 1000
-                )
-            ),
-            device=torch.device("cpu"),
-            noise_schedule=str(
-                model_cfg.get(
-                    "noise_schedule", "cosine"
-                )
-            ),
-            nen_encoder_channels=list(
-                model_cfg.get(
-                    "nen_encoder_channels", [64, 128]
-                )
-            ),
-            nen_bottleneck_channels=int(
-                model_cfg.get(
-                    "nen_bottleneck_channels", 256
-                )
-            ),
-            nen_decoder_channels=list(
-                model_cfg.get(
-                    "nen_decoder_channels", [128, 64]
-                )
-            ),
-            nen_kernel_size=int(
-                model_cfg.get("nen_kernel_size", 3)
-            ),
-            time_embed_dim=int(
-                model_cfg.get("time_embed_dim", 32)
-            ),
-            condition_proj_dim=model_cfg.get(
-                "condition_proj_dim"
-            ),
-            condition_strategy=str(
-                model_cfg.get(
-                    "condition_strategy", "concat"
-                )
-            ),
-            nen_activation=str(
-                model_cfg.get(
-                    "nen_activation", "relu"
-                )
-            ),
-            nen_normalization=str(
-                model_cfg.get(
-                    "nen_normalization", "batchnorm"
-                )
-            ),
-        )
-
-        return TSSLCDForecaster(
-            encoder=encoder,
-            decoder=decoder,
-            condition_constructor=condition_constructor,
-            diffusion=diffusion,
-            input_sequence_length=input_sequence_length,
-            prediction_horizon=prediction_horizon,
-            input_size=input_size,
-        )
-
-    if model_name == "stsprednet":
-        from models.STSPredNet import (
-            STSPredNetForecaster,
-        )
-
-        if train_data.ndim != 4:
-            raise ValueError(
-                "STS-PredNet expects map data shaped "
-                "(time, height, width, frequencies), "
-                f"got {train_data.shape}."
-            )
-
-        predictor_config = {
-            "model": {
-                **dict(model_cfg),
-                "map_height": int(train_data.shape[1]),
-                "map_width": int(train_data.shape[2]),
-                "input_channels": int(train_data.shape[3]),
-            },
-            "branches": dict(config["stsprednet"]["branches"]),
-        }
-
-        return STSPredNetForecaster(predictor_config)
 
     raise ValueError(
         f"Unsupported model: {model_name}"

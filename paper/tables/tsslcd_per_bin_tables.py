@@ -7,7 +7,7 @@ receivers together (columns are receiver-major, 4 x 200 bins): the MAE of a bin 
 per-bin tables of the other models. Output: one table per seed with all horizons, ``rescored/per-bin/tsslcd/<resolution>/<band>/tuned/seed-N.csv``
 (columns seed, band, resolution, model, frequency_mhz, site, split, horizon, mae_db).
 
-    python evaluation/analysis/tsslcd_per_bin_tables.py --resolution 15min --band 600_800 --records-prefix tsslcd-authors-perbin-15min-tuned
+    python paper/tables/tsslcd_per_bin_tables.py --resolution 15min --band 600_800 --records-prefix tsslcd-authors-perbin-15min-tuned
 """
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ def main() -> None:
     p.add_argument("--seeds", type=int, nargs="+", default=[40, 41, 42, 43, 44])
     p.add_argument("--out-prefix", default="rescored/per-bin/tsslcd")
     a = p.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
     c = spectrum_s3_client()
     for seed in a.seeds:
         key = f"{a.records_prefix.strip('/')}/savgol-off/seed-{seed}.json"

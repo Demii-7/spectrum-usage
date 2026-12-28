@@ -12,7 +12,7 @@ channel-independently: every frequency bin is its own sequence, sharing one set 
 SpectrumLLM reproduction's regime (lr 1e-4, patch 16/8, d_model 32, 6 GPT-2 layers, 10 epochs, patience 5), not tuned.
 Because a channel-independent batch holds ``batch_size x 200`` sequences, windows are subsampled with ``--train-stride``.
 
-    python -m training.ray.llm_powder --resolution 15min --arms ofa --horizons 4 12 24 48 --seeds 40 41 42
+    python -m benchmark.llm_powder --resolution 15min --arms ofa --horizons 4 12 24 48 --seeds 40 41 42
 """
 
 from __future__ import annotations
@@ -28,10 +28,11 @@ from typing import Any
 
 import pandas as pd
 import yaml
+from benchmark.paths import REPO_ROOT, WORK_DIR
 
-BASE_CONFIG = "training/configs/oct2026/ray_tuning_2d.yaml"        # data files, split, preprocessing (1-minute POWDER)
-ARMS = {"ofa": ("ofa", "training/configs/config_ofa.yaml"),
-        "timellm": ("spectrumllm", "training/configs/config_spectrumllm.yaml")}
+BASE_CONFIG = "configs/search_spaces/ray_tuning_2d.yaml"        # data files, split, preprocessing (1-minute POWDER)
+ARMS = {"ofa": ("ofa", "configs/models/config_ofa.yaml"),
+        "timellm": ("spectrumllm", "configs/models/config_spectrumllm.yaml")}
 FINAL_TEST = {"start": "2026-10-27T20:00:00Z", "end": "2026-11-03T20:00:00Z"}
 RESOLUTIONS = {"1min": {"lookback": 60, "horizons": (1, 15, 60)}, "15min": {"lookback": 96, "horizons": (4, 12, 24, 48)}}
 
@@ -48,7 +49,7 @@ def build_config(arm: str, resolution: str, band: str, horizon: int, seed: int, 
     config["training"] = {"models": [model_name], "device": device or "auto"}
     config["data"]["split"]["ranges"]["test"] = dict(FINAL_TEST)
     if resolution == "15min":
-        from training.ray.powder15 import apply_powder15
+        from benchmark.powder15 import apply_powder15
 
         config = apply_powder15(config, band, repo_root, [horizon])
     else:
@@ -65,8 +66,8 @@ def build_config(arm: str, resolution: str, band: str, horizon: int, seed: int, 
     return config, model_name
 
 
-PYLIBS = "/workspace/pylibs"
-HF_HOME = "/workspace/hf-cache"
+PYLIBS = f"{WORK_DIR}/pylibs"
+HF_HOME = f"{WORK_DIR}/hf-cache"
 TRANSFORMERS_VERSION = "4.44.2"
 BACKBONE = "openai-community/gpt2"
 
@@ -125,10 +126,10 @@ def llm_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
     use_isolated_libs()
-    from training.common.evaluation_integrated import evaluate_one_model
-    from training.common.train_integrated import train_one_model
-    from training.ray.final_eval import summarize_metrics
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.evaluate import evaluate_one_model
+    from benchmark.train import train_one_model
+    from benchmark.final_eval import summarize_metrics
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     arm, resolution, band, horizon, seed = job["arm"], job["resolution"], job["band"], int(job["horizon"]), int(job["seed"])
@@ -139,7 +140,7 @@ def llm_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     started = time.time()
     try:
         if resolution == "15min":
-            from training.ray.powder15 import ensure_powder15
+            from benchmark.powder15 import ensure_powder15
 
             result["conversion"] = json.dumps(ensure_powder15(band, args["repo_root"]))
         config, model_name = build_config(arm, resolution, band, horizon, seed, args["repo_root"],
@@ -153,7 +154,7 @@ def llm_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
             eval_dir.mkdir()
             evaluate_one_model(config, model_name, eval_dir, checkpoint, skip_plots=True)
             result.update(summarize_metrics(pd.read_csv(eval_dir / "aggregate_metrics.csv").to_dict("records")))
-            from training.ray.artifacts import save_run
+            from benchmark.artifacts import save_run
 
             result.update(save_run(client, bucket, f"{args['output_prefix'].strip('/')}/weights/{resolution}/{band}/{arm}/"
                                    f"h{horizon}/seed-{seed}", run_dir, config, {"result_kind": "llm_powder", "seed": seed}))
@@ -174,7 +175,7 @@ def llm_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 def launch(args: argparse.Namespace) -> None:
     import ray
 
-    from .storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -233,7 +234,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="powder-llm-results")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     if not args.setup and not args.resolution:
         p.error("--resolution is required unless --setup is given")

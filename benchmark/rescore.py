@@ -10,9 +10,9 @@ Every record also gets a per-bin table: the evaluator's per-frequency metrics (a
 split are uploaded as ``<output-prefix>/per-bin/<same path>.csv`` and linked from the record as ``per_bin_key``. Stride: 1 everywhere except the 1-minute 1D LSTMs, which score one bin at a time (about
 800 windows per time step) and are thinned by ``--thin-1d-lstm`` (default 10; disclosed in every record).
 
-    python -m training.ray.rescore --sources p15tuned
-    python -m training.ray.rescore --sources band
-    python -m training.ray.rescore --sources oct --models convlstm residualconvlstm dswinlstm_i vanillalstm1d residualvanillalstm
+    python -m benchmark.rescore --sources p15tuned
+    python -m benchmark.rescore --sources band
+    python -m benchmark.rescore --sources oct --models convlstm residualconvlstm dswinlstm_i vanillalstm1d residualvanillalstm
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 RANGE = ("2026-10-27T20:00:00Z", "2026-11-03T20:00:00Z")
 LINEAR = {"linearar1d", "linearar2d", "linearar4d", "residuallinearar1d", "residuallinearar2d", "residuallinearar4d"}
@@ -76,15 +77,15 @@ def rescore_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]
     """Remote worker: download one checkpoint, evaluate it on the common range, return a record."""
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.ray.llm_powder import use_isolated_libs
+    from benchmark.llm_powder import use_isolated_libs
 
-    use_isolated_libs()                  # transformers lives in /workspace/pylibs on workers (OFA / Time-LLM checkpoints need it)
+    use_isolated_libs()                  # transformers lives in work/pylibs on workers (OFA / Time-LLM checkpoints need it)
     import pandas as pd
 
-    from training.common import evaluation_integrated as ei
-    from training.ray.final_eval import summarize_metrics
-    from training.ray.inference_benchmark import build_config
-    from training.ray.storage import spectrum_s3_client
+    from benchmark import evaluate as ei
+    from benchmark.final_eval import summarize_metrics
+    from experiments.src.inference_benchmark import build_config
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record: dict[str, Any] = {k: entry.get(k) for k in ("source", "prefix", "band", "rep", "model", "horizon", "seed", "pt_key")}
@@ -109,7 +110,7 @@ def rescore_entry(entry: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]
             ei.evaluate_one_model(config, name, out_dir, checkpoint, skip_plots=True)
             rows = pd.read_csv(out_dir / "aggregate_metrics.csv").to_dict("records")
             record.update(summarize_metrics(rows))
-            from training.ray.final_eval import per_bin_test_rows
+            from benchmark.final_eval import per_bin_test_rows
 
             table = per_bin_test_rows(pd.read_csv(out_dir / "per_frequency_metrics.csv"),
                                       {"source": entry["source"], "band": entry.get("band"), "rep": entry["rep"], "model": entry["model"],
@@ -185,11 +186,11 @@ def main(argv=None) -> None:
     p.add_argument("--bucket", default=None)
     p.add_argument("--output-prefix", default="rescored")
     p.add_argument("--address", default="auto")
-    p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+    p.add_argument("--repo-root", default=REPO_ROOT)
     args = p.parse_args(argv)
     sys.path.insert(0, args.repo_root)
-    from training.ray.inference_benchmark import discover_sources
-    from training.ray.storage import spectrum_s3_client
+    from experiments.src.inference_benchmark import discover_sources
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")

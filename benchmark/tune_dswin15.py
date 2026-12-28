@@ -3,15 +3,15 @@
 Why: the only 15-minute DSwinLSTM-I result (seed 42) uses the 1-minute round-2 configuration (``inherited:1min-r2``, no 15-minute search); it is last
 or near last among the 4D models. STS-PredNet and ResidualConvLSTM already have 16-trial 15-minute searches, so only this model is searched here.
 
-Search space: the registry's (``training/ray/registry.py``: five architecture presets x learning rate x weight decay x batch size), the same space the
+Search space: the registry's (``benchmark/registry.py``: five architecture presets x learning rate x weight decay x batch size), the same space the
 1-minute search drew from; 8 candidates per band = the three anchors (candidate 2 IS the inherited configuration: embed 32, lr 1e-4, batch 2, weight
 decay 0, which gives a paired replicate of the existing seed-42 final) plus five seeded random draws (``tune_fixed.candidate_list``, identical to what
 ``tune_fixed --budget 8`` would draw). Every candidate is trained with seed 42 exactly like the inherited final (``apply_fixed_config``: output length
 48, strides as the finals, selection by validation MAE ``val_mean_horizon_mae_db``), so objectives are directly comparable. Nothing is written to the
 existing ``tuning/`` prefix.
 
-    python -m training.ray.tune_dswin15 run [--bands 600_800 2400_2600] [--only-index N] [--epochs E] [--prefix tuning-dswin-search]
-    python -m training.ray.tune_dswin15 decide          # winner per band, verdict JSON + trials CSV, finals for a winner >= 3% better
+    python -m benchmark.tune_dswin15 run [--bands 600_800 2400_2600] [--only-index N] [--epochs E] [--prefix tuning-dswin-search]
+    python -m benchmark.tune_dswin15 decide          # winner per band, verdict JSON + trials CSV, finals for a winner >= 3% better
 """
 from __future__ import annotations
 
@@ -25,10 +25,11 @@ import tempfile
 import time
 from pathlib import Path
 from typing import Any
+from benchmark.paths import REPO_ROOT
 
 MODEL, REP, SOURCE = "dswinlstm_i", "4d", "powder15_4d"
 BANDS = ("600_800", "2400_2600")
-INHERITED = "training/configs/fixed/dswinlstm_i_inherited_1min_r2.json"
+INHERITED = "configs/selected/dswinlstm_i_inherited_1min_r2.json"
 BASELINE_PREFIX = "tuning"                       # the existing seed-42 finals live here (read only)
 DEFAULT_PREFIX = "tuning-dswin-search"
 SEARCH_SEED = 42
@@ -37,7 +38,7 @@ IMPROVEMENT = 0.03                               # a winner must beat the inheri
 
 
 def candidates_for(spec, band: str, budget: int = 8) -> list[dict[str, Any]]:
-    from .tune_fixed import candidate_list
+    from benchmark.tune_fixed import candidate_list
 
     return candidate_list(spec, budget, random.Random(f"{SOURCE}|{band}|{REP}|{MODEL}"))
 
@@ -70,8 +71,8 @@ def trial_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
 
     sys.path.insert(0, args["repo_root"])
     os.chdir(args["repo_root"])
-    from training.ray.storage import spectrum_s3_client
-    from training.ray.tune_fixed import apply_fixed_config, base_config, train_prepared
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tune_fixed import apply_fixed_config, base_config, train_prepared
 
     client, bucket = spectrum_s3_client(), args["bucket"]
     record = {"kind": "trial", "source": SOURCE, "dataset": job["band"], "model": MODEL, "rep": REP, "candidate_id": job["cid"],
@@ -149,15 +150,15 @@ def read_trials(client, bucket: str, prefix: str) -> list[dict[str, Any]]:
 
 
 def cmd_run(a: argparse.Namespace) -> None:
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     inherited = json.loads(Path(a.repo_root, INHERITED).read_text())
     spec = get_model_spec(MODEL, require_executable=True)
     opts = ray_options(spec, a.gpu_fraction, a.memory_gb)
     calls = []
-    from .candidate import candidate_id
+    from benchmark.candidate import candidate_id
 
     for band in a.bands:
         prefix = group_prefix(a.prefix, band)
@@ -177,9 +178,9 @@ def cmd_run(a: argparse.Namespace) -> None:
 def cmd_decide(a: argparse.Namespace) -> None:
     import pandas as pd
 
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
-    from .tune_fixed import final_job, read_records
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
+    from benchmark.tune_fixed import final_job, read_records
 
     client, bucket = spectrum_s3_client(), a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     inherited = json.loads(Path(a.repo_root, INHERITED).read_text())
@@ -267,14 +268,14 @@ def score_chain(bands: list[str], a: argparse.Namespace, bucket: str) -> None:
     common = ["--tuning-prefix", a.prefix]
     steps = []
     for band in bands:
-        base = ["python", "-u", "-m", "training.ray.spatial15", "--tuned", "--experiments", "s2", "--variants", "core4-p2", "--models", MODEL, "--seeds", *seeds,
+        base = ["python", "-u", "-m", "experiments.src.spatial15", "--tuned", "--experiments", "s2", "--variants", "core4-p2", "--models", MODEL, "--seeds", *seeds,
                 "--prefix", "spatial15-tuned-dswinsearch", "--memory-gb", "12", "--max-parallel", "5", "--gpu-fraction", "0.25", "--skip-done", "--band", band, *common]
         steps.append(base + ["--eval-only", "--eval-from-tuning"])
         steps.append(base + ["--permuted", "5"])
-    steps.append(["python", "-u", "-m", "training.ray.spatial15_origins", "--models", MODEL, "--variants", "core4-p2", "--bands", *bands, "--seeds", *seeds, "--skip-done",
+    steps.append(["python", "-u", "-m", "experiments.src.spatial15_origins", "--models", MODEL, "--variants", "core4-p2", "--bands", *bands, "--seeds", *seeds, "--skip-done",
                   "--memory-gb", "12", "--max-parallel", "5", "--gpu-fraction", "0.25", "--prefix", "spatial15-tuned-dswinsearch",
                   "--output-prefix", "spatial15-origin-errors-dswinsearch", *common])
-    steps.append(["python", "-u", "-m", "training.ray.neighbor_ablation", "--models", MODEL, "--bands", *bands, "--seeds", *seeds, "--skip-done", "--gpu-fraction", "0.5",
+    steps.append(["python", "-u", "-m", "experiments.src.neighbor_ablation", "--models", MODEL, "--bands", *bands, "--seeds", *seeds, "--skip-done", "--gpu-fraction", "0.5",
                   "--max-parallel", "10", "--prefix", "neighbor-ablation-dswinsearch", *common])
     for step in steps:
         print("[dswin15] chain:", " ".join(step), flush=True)
@@ -289,9 +290,9 @@ def cmd_bench(a: argparse.Namespace) -> None:
     so the slowdown caused by sharing a card can be read before the real launch."""
     import ray
 
-    from .candidate import candidate_id
-    from .registry import get_model_spec
-    from .storage import spectrum_s3_client
+    from benchmark.candidate import candidate_id
+    from benchmark.registry import get_model_spec
+    from benchmark.storage import spectrum_s3_client
 
     client, bucket = spectrum_s3_client(), a.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
     inherited = json.loads(Path(a.repo_root, INHERITED).read_text())
@@ -351,7 +352,7 @@ def main(argv=None) -> None:
         s.add_argument("--final-seeds", type=int, nargs="+", default=list(FINAL_SEEDS))
         s.add_argument("--bucket", default=None)
         s.add_argument("--address", default="auto")
-        s.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        s.add_argument("--repo-root", default=REPO_ROOT)
         s.add_argument("--groups", nargs="+", default=[], help="bench only: label:N pairs (N copies on one card)")
         s.add_argument("--pg-timeout", type=float, default=900.0, help="bench only: seconds to wait for a node with a free card")
     a = p.parse_args(argv)

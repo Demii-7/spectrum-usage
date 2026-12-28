@@ -47,8 +47,8 @@ import numpy as np
 import torch
 from torch.utils.data import DataLoader, Dataset
 
-from training.common.data_loader import data_loader_kwargs
-from training.common.preprocessing import SequenceSegment
+from benchmark.data_loader import data_loader_kwargs
+from benchmark.preprocessing import SequenceSegment
 
 def target_rows_for(
     split_length: int,

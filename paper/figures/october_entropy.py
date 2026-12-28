@@ -9,7 +9,7 @@ band's character is measured on data that no test score depends on, for each of 
 * per region (600-800 only, the annotated plan ``plan_regions_600_800.csv``): the series is the median over the region's bins, as in
   the paper.
 
-    python evaluation/analysis/october_entropy.py --root /workspace/spectrum-usage --out /tmp/october_entropy.csv
+    python paper/figures/october_entropy.py --out /tmp/october_entropy.csv
 """
 from __future__ import annotations
 
@@ -21,7 +21,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from evaluation.analysis.compute_region_entropy import DEFAULT_DIFF_EDGES, metrics  # noqa: E402
+from paper.figures.compute_region_entropy import DEFAULT_DIFF_EDGES, metrics  # noqa: E402
+from benchmark.paths import REPO_ROOT  # noqa: E402
 
 NODES = ("humanities-nuc1", "madsen-nuc1", "moran-nuc1", "sagepoint-nuc1")
 RUN = "20261015T1434Z"
@@ -38,11 +39,11 @@ def diff_entropy(series: np.ndarray) -> tuple[float, int]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", default="/workspace/spectrum-usage")
+    parser.add_argument("--root", default=REPO_ROOT)
     parser.add_argument("--out", default="october_entropy.csv")
     args = parser.parse_args()
     root = Path(args.root)
-    regions = pd.read_csv(root / "evaluation/analysis/plan_regions_600_800.csv")
+    regions = pd.read_csv(root / "paper/results/plan_regions_600_800.csv")
     rows = []
     for resolution, (folder, name) in TRACES.items():
         for band in ("600_800", "2400_2600"):

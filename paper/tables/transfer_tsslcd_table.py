@@ -1,4 +1,4 @@
-"""Item 6 tables: TSS-LCD transfer (``training.ray.ncar_tsslcd``) per receiver, per target group, and paired with baselines/models on the same windows.
+"""Item 6 tables: TSS-LCD transfer (``experiments.src.transfer_tsslcd``) per receiver, per target group, and paired with baselines/models on the same windows.
 
 Reads the run records under ``transfer-ncar-2026-11/item6/records/`` and writes
   ``transfer_tsslcd.csv``               level = run (one seed, one variant, one receiver), receiver (mean over seeds; for 6a also over the
@@ -9,7 +9,7 @@ Reads the run records under ``transfer-ncar-2026-11/item6/records/`` and writes
                                          TSS-LCD for the same target and horizon, next to TSS-LCD on exactly those windows (seed mean).
 Both go to S3 under ``transfer-ncar-2026-11/item6/tables/<tag>/`` and, with ``--out-dir``, to local files.
 
-    python evaluation/analysis/transfer_tsslcd_table.py --tag v1 --compare-prefixes transfer-ncar-2026-11/item1/ transfer-ncar-2026-11/<scoring prefix>/A/
+    python paper/tables/transfer_tsslcd_table.py --tag v1 --compare-prefixes transfer-ncar-2026-11/item1/ transfer-ncar-2026-11/<scoring prefix>/A/
 """
 from __future__ import annotations
 
@@ -25,8 +25,8 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from training.ray import ncar_cells  # noqa: E402
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from experiments.src import transfer_cells as ncar_cells  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 BUCKET = "spectrum"
 PREFIX = "transfer-ncar-2026-11/item6"

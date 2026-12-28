@@ -1,4 +1,4 @@
-"""Frozen-input frequency ablation: tables from ``training.ray.frequency_ablation`` (S3 prefix ``frequency-ablation-2026-11``).
+"""Frozen-input frequency ablation: tables from ``experiments.src.frequency_ablation`` (S3 prefix ``frequency-ablation-2026-11``).
 
 For every (model, band, non-noise region): the region's mean absolute error (dB, over the region's bins; mean over the four core receivers and over
 the available seeds, per forecast origin) when the model sees the real inputs and when the inputs of all OTHER bins are replaced by the same bins shifted
@@ -8,7 +8,7 @@ other than lost information. Summary: per (model, band, mode, horizon) the mean 
 origins (block 96 = one day, 2,000 draws, regions resampled independently and averaged, as ``neighbor_value.py`` does for receivers), the number of regions
 with delta > 0 and < 0, and the same delta without the first 210 origins (whose shifted windows contain wrapped rows).
 
-    python evaluation/analysis/frequency_ablation_table.py [--out evaluation/results] [--prefix frequency-ablation-2026-11]
+    python paper/tables/frequency_ablation_table.py [--out paper/results] [--prefix frequency-ablation-2026-11]
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ BLOCK, DRAWS, WRAP = 96, 2000, 210
 LO_MAIN = 96          # origins whose whole lookback lies inside the test week (the origin set of the stored per-bin tables)
 RNG = np.random.default_rng(0)
 CONTROLS = ("revinmlp", "linearar2d", "residuallinearar2d")
-PLANS = {"600_800": "evaluation/analysis/plan_regions_600_800.csv", "2400_2600": "evaluation/analysis/plan_regions_2400_2600.csv"}
+PLANS = {"600_800": "paper/results/plan_regions_600_800.csv", "2400_2600": "paper/results/plan_regions_2400_2600.csv"}
 
 
 def get(client, key):
@@ -87,11 +87,11 @@ def block_bootstrap(delta):
 def identity_check(client, model, band, seed, data):
     """Largest and mean absolute difference between the recomputed real-mode per-bin errors (mean over receivers) and the stored rescored per-bin file."""
     diffs = []
-    direct = model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "itransformer", "nlinear", "dlinear")
+    direct = model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
     for h in data["horizons"]:
         if direct and h != 48:                     # a direct final is scored on the origins valid for ITS horizon in the stored table; only t+48 shares our origin set
             continue
-        keys = ([f"rescored/per-bin/direct/15min/{band}/2d/{model}/h{h}/seed-{seed}.csv"] if model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "itransformer", "nlinear", "dlinear")
+        keys = ([f"rescored/per-bin/direct/15min/{band}/2d/{model}/h{h}/seed-{seed}.csv"] if model in ("revinmlp", "revinmlp_mix", "patchtst", "patchtst_joint", "nlinear", "dlinear")
                 else [f"rescored/per-bin/p15tuned/{band}/2d/{model}/seed-{seed}.csv"])
         try:
             stored = pd.read_csv(io.BytesIO(get(client, keys[0])))
@@ -110,13 +110,13 @@ def identity_check(client, model, band, seed, data):
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out", default="evaluation/results")
+    ap.add_argument("--out", default="paper/results")
     ap.add_argument("--prefix", default="frequency-ablation-2026-11")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--seeds", type=int, nargs="+", help="only these seeds (default: every seed found)")
     ap.add_argument("--suffix", default="", help="output file suffix, e.g. _seed42 -> frequency_ablation_seed42*.csv")
     args = ap.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     out = Path(args.out)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Spectral-context table of paper section 5.3 at a 36-hour shift (15 minutes; evaluation only; reads the class-crossed frozen-input ablation).
 
-Reads ``<prefix>/<model>/<band>/seed-N[/h<h>]/per_origin.npz`` (default ``frequency-ablation-2026-11-classes``; ``training/ray/frequency_ablation_classes.py``)
+Reads ``<prefix>/<model>/<band>/seed-N[/h<h>]/per_origin.npz`` (default ``frequency-ablation-2026-11-classes``; ``experiments/src/frequency_ablation_classes.py``)
 and, for Autoformer-CSA, merges the restricted 36-hour run stored under ``--extra-prefix`` (default ``frequency-ablation-2026-11-classes-af36``): conditions
 that exist in both objects are taken from the extra object when they are identical origins, others from whichever has them.
 
@@ -15,7 +15,7 @@ seed-averaged per-origin difference):
 and for sentences: N_only / P_only x shift96, P_only x shift144 on periodic (P) and non-periodic (N) target bins, all_52h (all x shift210, reproduction check).
 Only seeds whose object holds all three horizons are used; the seeds behind every cell are listed (``seeds``, ``n_seeds``).
 
-    python evaluation/analysis/spectral_context_table_36h.py [--out evaluation/results] [--models ...] [--upload]
+    python paper/tables/spectral_context_table_36h.py [--out paper/results] [--models ...] [--upload]
 """
 from __future__ import annotations
 
@@ -120,11 +120,11 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--prefix", default="frequency-ablation-2026-11-classes")
     ap.add_argument("--extra-prefix", default="frequency-ablation-2026-11-classes-af36")
-    ap.add_argument("--out", default="evaluation/results")
+    ap.add_argument("--out", default="paper/results")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--upload", action="store_true")
     a = ap.parse_args()
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     main_runs, extra_runs = ft.list_runs(client, a.prefix), ft.list_runs(client, a.extra_prefix)

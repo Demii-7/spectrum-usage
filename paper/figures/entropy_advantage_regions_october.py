@@ -2,7 +2,7 @@
 power-difference entropy, the model's test MAE and the simple-baseline MAE (see ``--baseline``) (dB, means over seeds and the common horizons), and their
 difference. Same inputs and definitions as ``entropy_advantage_october.py`` (it imports that script's readers).
 
-    python evaluation/analysis/entropy_advantage_regions_october.py [--out evaluation/results/entropy_advantage_october_regions.csv]
+    python paper/figures/entropy_advantage_regions_october.py [--out paper/results/entropy_advantage_october_regions.csv]
 """
 from __future__ import annotations
 
@@ -15,14 +15,14 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import entropy_advantage_october as E  # noqa: E402
-from training.ray.storage import spectrum_s3_client  # noqa: E402
+from benchmark.storage import spectrum_s3_client  # noqa: E402
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--entropy", default="evaluation/results/october_entropy.csv")
-    parser.add_argument("--plan", default="evaluation/analysis/plan_regions_600_800.csv")
-    parser.add_argument("--out", default="evaluation/results/entropy_advantage_october_regions.csv")
+    parser.add_argument("--entropy", default="paper/results/october_entropy.csv")
+    parser.add_argument("--plan", default="paper/results/plan_regions_600_800.csv")
+    parser.add_argument("--out", default="paper/results/entropy_advantage_october_regions.csv")
     parser.add_argument("--baseline", choices=("median-tuned", "mean-whole"), default="median-tuned")
     args = parser.parse_args()
     client = spectrum_s3_client()

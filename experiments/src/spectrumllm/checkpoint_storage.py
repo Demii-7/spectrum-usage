@@ -11,9 +11,9 @@ not accepted by this RGW):
 
 Run inside a container that has the repo mounted at /w and swiftclient installed:
 
-  docker exec -w /w tslib python training/SpectrumLLM/repro/checkpoint_storage.py relocate
-  docker exec -w /w tslib python training/SpectrumLLM/repro/checkpoint_storage.py upload
-  docker exec -w /w tslib python training/SpectrumLLM/repro/checkpoint_storage.py verify
+  docker exec -w /w tslib python experiments/src/spectrumllm/checkpoint_storage.py relocate
+  docker exec -w /w tslib python experiments/src/spectrumllm/checkpoint_storage.py upload
+  docker exec -w /w tslib python experiments/src/spectrumllm/checkpoint_storage.py verify
 
 Only the standard library, swiftclient and keystoneauth1 are used. Credentials
 are read from data/.env and never printed.

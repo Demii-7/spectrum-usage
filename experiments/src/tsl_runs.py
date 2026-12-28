@@ -7,8 +7,8 @@ Protocol: ``--data custom`` (70/10/20 split, StandardScaler on train), ``--featu
 standardized-unit MSE/MAE (the library default) from training, and raw-unit MSE/MAE from a second ``--inverse``
 test pass on the saved checkpoint.
 
-    python -m training.ray.tsl_runs setup
-    python -m training.ray.tsl_runs run --models DLinear PatchTST --seeds 2021 2022 2023
+    python -m experiments.src.tsl_runs setup
+    python -m experiments.src.tsl_runs run --models DLinear PatchTST --seeds 2021 2022 2023
 """
 
 from __future__ import annotations
@@ -23,11 +23,12 @@ import time
 from pathlib import Path
 from typing import Any
 
-from .electrosense import DATASETS, HORIZONS, RAW_PREFIX, SEQ_LEN
+from experiments.src.electrosense import DATASETS, HORIZONS, RAW_PREFIX, SEQ_LEN
+from benchmark.paths import REPO_ROOT, WORK_DIR
 
 TSL_URL = "https://github.com/thuml/Time-Series-Library"
-TSL_DIR = "/workspace/tsl"
-VENV = "/workspace/tsl/venv"
+TSL_DIR = f"{WORK_DIR}/tsl"
+VENV = f"{WORK_DIR}/tsl/venv"
 DEFAULT_MODELS = ("DLinear", "PatchTST", "Informer", "Reformer", "Autoformer", "TimesNet", "LightTS")
 CHANNELS = {"spec4": 4, "spec25": 25, "spec151": 151}
 LABEL_LEN = SEQ_LEN // 2
@@ -160,7 +161,7 @@ def setup_node(args: dict[str, Any]) -> dict[str, Any]:
     import sys
 
     sys.path.insert(0, args["repo_root"])
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     root = f"{args['repo_root']}/data/electrosense_raw"
@@ -177,7 +178,7 @@ def tsl_job(job: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
     import sys
 
     sys.path.insert(0, args["repo_root"])
-    from training.ray.storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     model, dataset, horizon, seed = job["model"], job["dataset"], int(job["horizon"]), int(job["seed"])
@@ -224,7 +225,7 @@ def launch(args: argparse.Namespace) -> None:
     import ray
     from ray.util.scheduling_strategies import NodeAffinitySchedulingStrategy
 
-    from .storage import spectrum_s3_client
+    from benchmark.storage import spectrum_s3_client
 
     client = spectrum_s3_client()
     bucket = args.bucket or os.environ.get("SPECTRUM_S3_BUCKET", "spectrum")
@@ -252,7 +253,7 @@ def launch(args: argparse.Namespace) -> None:
         jobs = [{**j, "threads": args.cpus, "extra": ["--no_use_gpu"]} for j in jobs]
     print(f"[tsl] {len(jobs)} runs", flush=True)
     remote = ray.remote(num_cpus=args.cpus if args.cpu else 2, num_gpus=0 if args.cpu else args.gpu_fraction, max_retries=1)(tsl_job)
-    from .tune_tsl import run_bounded
+    from experiments.src.tune_tsl import run_bounded
 
     rows = []
     for job, result in run_bounded(ray, remote, jobs, worker_args, args.max_parallel):
@@ -280,7 +281,7 @@ def parse_args(argv=None) -> argparse.Namespace:
         p.add_argument("--bucket", default=None)
         p.add_argument("--output-prefix", default="electrosense-results")
         p.add_argument("--address", default="auto")
-        p.add_argument("--repo-root", default="/workspace/spectrum-usage")
+        p.add_argument("--repo-root", default=REPO_ROOT)
     sub.choices["setup"].add_argument("--commit", default=None, help=f"Library commit (default: {PINNED_COMMIT[:10]})")
     run = sub.choices["run"]
     run.add_argument("--models", nargs="+", default=list(DEFAULT_MODELS))

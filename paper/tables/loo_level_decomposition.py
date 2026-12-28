@@ -8,7 +8,7 @@ e = measured - estimate into
     * what is left after removing each.
 This is a nowcast (no forecasting), so it isolates how far apart the receivers' levels are from what interpolation gives; it does not use any model.
 
-    python evaluation/analysis/loo_level_decomposition.py [--root /workspace/spectrum-usage] [--out loo_level_decomposition.csv]
+    python paper/tables/loo_level_decomposition.py [--out loo_level_decomposition.csv]
 """
 from __future__ import annotations
 
@@ -18,6 +18,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from benchmark.paths import REPO_ROOT
 
 SIX = {"humanities-nuc1": "humanities", "madsen-nuc1": "madsen", "moran-nuc1": "moran", "sagepoint-nuc1": "sage point",
        "guesthouse-nuc1": "guest house", "law73-nuc1": "law 73"}
@@ -34,7 +35,7 @@ def xy(lon, lat, lon0, lat0):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--root", default="/workspace/spectrum-usage")
+    parser.add_argument("--root", default=REPO_ROOT)
     parser.add_argument("--out", default="loo_level_decomposition.csv")
     args = parser.parse_args()
     root = Path(args.root)
