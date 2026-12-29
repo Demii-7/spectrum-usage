@@ -20,7 +20,7 @@ Every model is scored in a 2 x 2 grid: averaging on/off x ground truth = the ser
 authors' protocol: smoothed when savgol is on) or the raw unfiltered measurement ("raw target"). Persistence is reported on the
 raw series.
 
-    python -m experiments.src.tsslcd_firstcommit score --arms paper_s0 paper_s1 paper_s2   # checkpoints of run_firstcommit_eval.py, CPU
+    python -m experiments.src.tsslcd_firstcommit score --arms paper_s0 paper_s1 paper_s2   # checkpoints under checkpoints/repro/tsslcd_firstcommit, CPU
     python -m experiments.src.tsslcd_firstcommit train --savgol off on --seeds 0 1 2       # retrain with the switches, GPU
     python -m experiments.src.tsslcd_firstcommit horizons                                   # score the saved retrains at steps 1-10
 
@@ -322,7 +322,7 @@ def main(argv=None) -> None:
 
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="mode", required=True)
-    s = sub.add_parser("score", help="score the checkpoints of run_firstcommit_eval.py (CPU)")
+    s = sub.add_parser("score", help="score the checkpoints under checkpoints/repro/tsslcd_firstcommit (CPU)")
     s.add_argument("--arms", nargs="+", default=["paper_s0", "paper_s1", "paper_s2"])
     t = sub.add_parser("train", help="retrain with the switches (GPU)")
     t.add_argument("--savgol", nargs="+", default=["off", "on"], choices=["on", "off"])
