@@ -1,0 +1,43 @@
+cff-version: 1.2.0
+message: If you use this code, data or models, please cite the paper.
+title: "What Do Spectrum Prediction Models Learn? Code and benchmark"
+type: software
+license: MIT
+repository-code: https://github.com/Demii-7/spectrum-usage
+authors:
+  - family-names: Williams
+    given-names: Demarce
+    affiliation: NYU Abu Dhabi
+  - family-names: Mangal
+    given-names: Lavesh
+    affiliation: NYU Tandon School of Engineering
+  - family-names: Fund
+    given-names: Fraida
+    affiliation: NYU Tandon School of Engineering
+  - family-names: Panwar
+    given-names: Shivendra
+    affiliation: NYU Tandon School of Engineering
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25733692
+    description: Measurements and model weights
+preferred-citation:
+  type: conference-paper
+  title: "What Do Spectrum Prediction Models Learn? A Measurement Dataset and Benchmark Across Time, Frequency, and Space"
+  authors:
+    - family-names: Williams
+      given-names: Demarce
+      affiliation: NYU Abu Dhabi
+    - family-names: Mangal
+      given-names: Lavesh
+      affiliation: NYU Tandon School of Engineering
+    - family-names: Fund
+      given-names: Fraida
+      affiliation: NYU Tandon School of Engineering
+    - family-names: Panwar
+      given-names: Shivendra
+      affiliation: NYU Tandon School of Engineering
+  collection-title: Passive and Active Measurement. PAM 2027
+  year: 2027
+  publisher:
+    name: "Springer, Cham"
