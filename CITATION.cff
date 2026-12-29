@@ -11,12 +11,15 @@ authors:
   - family-names: Mangal
     given-names: Lavesh
     affiliation: NYU Tandon School of Engineering
+    orcid: https://orcid.org/0009-0004-1282-8144
   - family-names: Fund
     given-names: Fraida
     affiliation: NYU Tandon School of Engineering
+    orcid: https://orcid.org/0000-0002-9897-9282
   - family-names: Panwar
     given-names: Shivendra
     affiliation: NYU Tandon School of Engineering
+    orcid: https://orcid.org/0000-0002-9822-6838
 identifiers:
   - type: doi
     value: 10.5281/zenodo.25733692
@@ -31,12 +34,15 @@ preferred-citation:
     - family-names: Mangal
       given-names: Lavesh
       affiliation: NYU Tandon School of Engineering
+      orcid: https://orcid.org/0009-0004-1282-8144
     - family-names: Fund
       given-names: Fraida
       affiliation: NYU Tandon School of Engineering
+      orcid: https://orcid.org/0000-0002-9897-9282
     - family-names: Panwar
       given-names: Shivendra
       affiliation: NYU Tandon School of Engineering
+      orcid: https://orcid.org/0000-0002-9822-6838
   collection-title: Passive and Active Measurement. PAM 2027
   year: 2027
   publisher:
