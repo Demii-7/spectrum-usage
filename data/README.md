@@ -7,3 +7,5 @@ tar xzf data.tar.gz
 tar xzf other-data.tar.gz   # only for some of the transfer experiments
 python data/link_files.py
 ```
+
+The archives also include tables that describe the files. For example, `data/data-splits.json` lists the intervals that we used for training, validation and testing.
