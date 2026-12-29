@@ -258,12 +258,12 @@ def _common_finite_start(frames):
 
 
 def prepare_4d_partitions(
-    partitions: dict[str, list[Path]], locations_path: Path, collection_key: str,
+    partitions: dict[str, list[Path]], locations_path: Path, site: str,
     frequency_bins, frequency_ranges, outage_threshold: int,
     timestamp_ranges: dict[str, list[tuple[object, object]]] | None = None,
 ) -> tuple[dict[str, list[Path]], list[str], list[str]]:
     """Validate and deterministically filter paired 4D site partitions."""
-    locations = load_locations(locations_path, collection_key)
+    locations = load_locations(locations_path, site)
     indexed = {}
     for partition, files in partitions.items():
         sites = {}
@@ -369,7 +369,7 @@ def load_4d(
     map_name: str,
     map_dir: Path,
     locations_path: Path | None,
-    collection_key: str,
+    site: str,
     grid: dict,
     map_key: str = "map_db",
     frequency_bins: list[float] | None = None,
@@ -391,7 +391,7 @@ def load_4d(
         raise ValueError("data.map.name is required for 4d loading")
     locations = None
     if files and locations_path is not None:
-        locations = load_locations(locations_path, collection_key)
+        locations = load_locations(locations_path, site)
         files = sorted(files, key=lambda path: clean_name(find_location(path, locations)[0]))
     request_metadata = _request_metadata(
         files, grid, permute, permute_seed, frequency_bins, frequency_ranges,
@@ -471,7 +471,7 @@ def load_4d(
         raise ValueError("4d map generation requires data.map.locations")
 
     if locations is None:
-        locations = load_locations(locations_path, collection_key)
+        locations = load_locations(locations_path, site)
     print(f"[DEBUG] load_4d: reading {len(files)} CSV files ...")
     frames = []
     stamps = []

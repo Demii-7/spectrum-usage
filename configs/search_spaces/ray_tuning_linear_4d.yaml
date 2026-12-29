@@ -39,8 +39,8 @@ data:
         end: '2026-10-30T18:00:00Z'
   map:
     name: oct2026_core4_600_800
-    locations: data/locations/powder.json
-    collection_key: endpoints
+    locations: data/receiver-locations.json
+    site: powder
     output_dir: data/maps
     grid:
       height: 10

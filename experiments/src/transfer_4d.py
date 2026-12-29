@@ -60,7 +60,7 @@ def refit_checkpoint(checkpoint: Path, exp: dict[str, Any], root: str, out: Path
         return None
     rootp = Path(root)
     names = list(exp["baseline_receivers"])
-    coords = sae._coordinates(sae._resolve(exp["locations"], rootp), str(exp.get("collection_key", "endpoints")), names)
+    coords = sae._coordinates(sae._resolve(exp["locations"], rootp), str(exp.get("site", "powder")), names)
     series, _, _ = sae._condition_data(exp, "geometry_correct", np.asarray(ckpt["frequencies"], dtype=np.float32), coords, rootp)
     g = exp.get("grid", {})
     grid = sae.derive_frozen_grid([coords[n][0] for n in names], [coords[n][1] for n in names], height=int(g.get("height", 10)),

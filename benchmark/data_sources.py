@@ -265,10 +265,14 @@ def load_csv_sources(
     )
 
 
-def load_locations(path: Path, collection_key: str) -> dict[str, dict[str, object]]:
-    with path.open(encoding="utf-8") as handle:
-        document = json.load(handle)
-    return {str(item["name"]).lower(): item for item in document[collection_key]}
+MAP_NAMES = {"guesthouse": "guest house", "law73": "law 73", "sagepoint": "sage point"}   # the names in our results
+
+
+def load_locations(path: str | Path, site: str = "powder") -> dict[str, dict[str, object]]:
+    """The receivers of one site in ``data/receiver-locations.json`` (part of ``data.tar.gz``), by name."""
+    receivers = json.loads(Path(path).read_text(encoding="utf-8"))
+    names = {item["receiver"]: item["receiver"].removesuffix("-nuc1") for item in receivers if item["site"] == site}
+    return {MAP_NAMES.get(names[item["receiver"]], names[item["receiver"]]): item for item in receivers if item["site"] == site}
 
 
 def clean_name(value: str) -> str:

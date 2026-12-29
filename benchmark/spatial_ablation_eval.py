@@ -34,8 +34,8 @@ def _resolve(path: str | Path, root: Path) -> Path:
     return value if value.is_absolute() else root / value
 
 
-def _coordinates(path: Path, collection_key: str, names: Sequence[str]) -> dict[str, tuple[float, float]]:
-    locations = load_locations(path, collection_key)
+def _coordinates(path: Path, site: str, names: Sequence[str]) -> dict[str, tuple[float, float]]:
+    locations = load_locations(path, site)
     by_key = {clean_name(name): value for name, value in locations.items()}
     result = {}
     for name in names:
@@ -323,7 +323,7 @@ def evaluate_condition(
         all_names.append(str(experiment["guesthouse_receiver"]))
     coordinates = _coordinates(
         _resolve(experiment["locations"], root),
-        str(experiment.get("collection_key", "endpoints")),
+        str(experiment.get("site", "powder")),
         all_names,
     )
     baseline = list(experiment["baseline_receivers"])

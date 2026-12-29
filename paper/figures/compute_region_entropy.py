@@ -28,14 +28,14 @@ DEFAULT_DIFF_EDGES = (-20, -10, -5, -2, 0, 2, 5, 10, 20)
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input-root", type=Path, default=ROOT / "powder")
+    parser.add_argument("--input-root", type=Path, default=ROOT.parent / "data" / "powder")
     parser.add_argument("--nodes", nargs="+", default=NODES)
     parser.add_argument("--runs", nargs="+", default=RUNS)
     parser.add_argument("--bands", nargs="+", default=BANDS)
     parser.add_argument(
         "--boundaries",
         type=Path,
-        default=ROOT.parent / "data" / "annotations",
+        default=ROOT.parent / "data" / "annotations.csv",
     )
     parser.add_argument("--edges", type=float, nargs="+", default=DEFAULT_EDGES,
                         help="Shared raw-dBm bin edges; centered mode subtracts their median.")
@@ -174,16 +174,10 @@ def main() -> None:
     if len(edges) < 3 or not np.all(np.isfinite(edges)) or not np.all(np.diff(edges) > 0):
         raise SystemExit("--edges requires at least three finite, strictly increasing values")
     centered_edges = edges - np.median(edges)
-    if args.boundaries.is_dir():
-        frames = []
-        for csv in sorted(args.boundaries.joinpath("powder").glob("*.csv")):
-            frame = pd.read_csv(csv, dtype={"run_id": str, "band": str})
-            frame["dataset"] = "powder"
-            frame["node"] = csv.stem
-            frames.append(frame)
-        boundaries = pd.concat(frames, ignore_index=True)
-    else:
-        boundaries = pd.read_csv(args.boundaries, dtype={"run_id": str, "band": str})
+    boundaries = pd.read_csv(args.boundaries, dtype={"run": str}).query("site == 'powder'").rename(columns={
+        "receiver": "node", "run": "run_id", "band_mhz": "band", "region": "region_id",
+        "start_mhz": "region_start_mhz", "end_mhz": "region_end_mhz", "bins": "bin_count"})
+    boundaries["band"] = boundaries["band"].str.replace("-", "_")
     output: list[dict] = []
     sources: list[str] = []
 

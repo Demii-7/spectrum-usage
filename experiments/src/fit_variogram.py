@@ -54,7 +54,9 @@ def load_core_series(repo_root: str, band: str):
         common = common.intersection(frame.index)
     common = common.sort_values()
     values = np.stack([frame.loc[common].to_numpy(dtype=np.float64) for frame in frames], axis=1)
-    entries = {e["name"]: e for e in json.loads((Path(repo_root) / "data/locations/powder.json").read_text())["endpoints"]}
+    from benchmark.data_sources import load_locations
+
+    entries = load_locations(Path(repo_root) / "data/receiver-locations.json")
     names = [SIX[node] for node in CORE_NODES]
     lons = np.asarray([entries[n]["longitude"] for n in names])
     lats = np.asarray([entries[n]["latitude"] for n in names])

@@ -136,7 +136,7 @@ def apply_powder15_4d(config: dict[str, Any], band: str, horizons: list[int], no
     config["data"]["representation"] = "4d"
     config["data"]["chunks"] = [{"id": f"powder15_{band}", "start_mhz": float(band.split("_")[0]),
                                  "end_mhz": float(band.split("_")[1])}]
-    config["data"]["map"] = {"name": map_name, "locations": "data/locations/powder.json", "collection_key": "endpoints",
+    config["data"]["map"] = {"name": map_name, "locations": "data/receiver-locations.json", "site": "powder",
                              "output_dir": "data/maps15", "grid": dict(grid), "force_rebuild": False, "permute": False,
                              "permute_seed": 42}
     config["windowing"] = {"lookback": LOOKBACK, "horizons": sorted(int(h) for h in horizons)}

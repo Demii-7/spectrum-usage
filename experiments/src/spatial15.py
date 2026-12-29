@@ -62,10 +62,10 @@ def six_receiver_frame(repo_root: str) -> dict[str, float]:
     """Origin and extent of the six receivers (the fixed grid every variant shares)."""
     import numpy as np
 
+    from benchmark.data_sources import load_locations
     from benchmark.maps import _local_xy
 
-    entries = json.loads((Path(repo_root) / "data/locations/powder.json").read_text())["endpoints"]
-    by_name = {e["name"]: e for e in entries}
+    by_name = load_locations(Path(repo_root) / "data/receiver-locations.json")
     lons = np.asarray([by_name[name]["longitude"] for name in SIX.values()])
     lats = np.asarray([by_name[name]["latitude"] for name in SIX.values()])
     lon0, lat0 = float(lons.mean()), float(lats.mean())
@@ -143,7 +143,7 @@ def experiment_yaml(band: str, nodes: list[str], held: str | None, grid: dict[st
     test = {"start": "2026-10-27T20:00:00Z", "end": "2026-11-03T20:00:00Z"}
     files = {SIX[n]: f"{OUT_ROOT}/{n}/{TEST_RUN}/{band}/{OUT_NAME}" for n in SIX}
     names = [SIX[n] for n in nodes]
-    exp = {"locations": "data/locations/powder.json", "collection_key": "endpoints",
+    exp = {"locations": "data/receiver-locations.json", "site": "powder",
            "regions": f"paper/results/plan_regions_{band}_wholeband.csv", "baseline_receivers": names, "added_receivers": [],
            "grid": grid, "lookback": 96, "horizons": list(HORIZONS), "max_missing_gap": 16,
            "geometry_timing": test, "geometry_files": {name: files[name] for name in names}}

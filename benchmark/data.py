@@ -213,7 +213,7 @@ def _load_partition(
         map_name=f"{map_name}_{partition}",
         map_dir=resolve_path(map_cfg.get("output_dir", "data/maps")),
         locations_path=resolve_path(locations) if locations else None,
-        collection_key=str(map_cfg.get("collection_key", "endpoints")),
+        site=str(map_cfg.get("site", "powder")),
         grid=dict(map_cfg.get("grid") or {}),
         map_key=str(data_cfg.get("map_key", "map_db")),
         frequency_bins=frequency_bins,
@@ -301,7 +301,7 @@ def load_chunk(
         outage_threshold = max(int(value) for value in config["windowing"]["horizons"])
         print(f"[DEBUG] load_chunk: calling prepare_4d_partitions with locations={locations} ...")
         partitions, selected_sites, excluded_sites = prepare_4d_partitions(
-            partitions, resolve_path(locations), str(map_cfg.get("collection_key", "endpoints")),
+            partitions, resolve_path(locations), str(map_cfg.get("site", "powder")),
             frequency_bins, frequency_ranges, outage_threshold, timestamp_ranges,
         )
     print(f"[DEBUG] load_chunk: prepare_4d_partitions done, selected_sites={selected_sites}")

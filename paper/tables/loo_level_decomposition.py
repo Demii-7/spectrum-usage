@@ -18,7 +18,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import argparse
-import json
 from pathlib import Path
 
 import numpy as np
@@ -44,7 +43,9 @@ def main() -> None:
     parser.add_argument("--out", default="loo_level_decomposition.csv")
     args = parser.parse_args()
     root = Path(args.root)
-    points = {e["name"]: (e["longitude"], e["latitude"]) for e in json.loads((root / "data/locations/powder.json").read_text())["endpoints"]}
+    from benchmark.data_sources import load_locations
+
+    points = {name: (e["longitude"], e["latitude"]) for name, e in load_locations(root / "data/receiver-locations.json").items()}
     lon0 = float(np.mean([points[n][0] for n in SIX.values()]))
     lat0 = float(np.mean([points[n][1] for n in SIX.values()]))
     pos = {node: xy(*points[name], lon0, lat0) for node, name in SIX.items()}

@@ -3,7 +3,7 @@
 The ``revinmlp_nbr`` finals (``direct-tuning/15min/<band>/revinmlp_nbr``, seeds 40-42, one model per horizon 4/12/24/48) were trained with the four
 core receivers side by side in slots humanities, madsen, moran, sage point (the order of the training files); each slot's forecast sees its own
 series first and the other three in slot order. At a held-out target there are again three neighbours, as in training:
-  ``nearest``   the three core receivers nearest to the target (``data/locations/powder.json``) keep their slots; the target takes the slot of the
+  ``nearest``   the three core receivers nearest to the target (``data/receiver-locations.json``) keep their slots; the target takes the slot of the
                 dropped (farthest) receiver;
   ``farthest``  the other choice: the three farthest keep their slots; the target takes the slot of the nearest one.
 Weights and the checkpoint's normalization are frozen (the target uses the statistics of the slot it occupies; the model's own per-window RevIN
@@ -45,7 +45,9 @@ LOOKBACK, MAX_H, STEP = 96, 48, pd.Timedelta(minutes=15)
 
 
 def distances(root: str, target: str) -> dict[str, float]:
-    points = {e["name"]: (e["longitude"], e["latitude"]) for e in json.loads((Path(root) / "data/locations/powder.json").read_text())["endpoints"]}
+    from benchmark.data_sources import load_locations
+
+    points = {name: (e["longitude"], e["latitude"]) for name, e in load_locations(Path(root) / "data/receiver-locations.json").items()}
     lo0, la0 = points[NAMES[target]]
     out = {}
     for r in SLOTS:
