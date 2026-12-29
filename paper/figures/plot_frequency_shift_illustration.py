@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT))
+sys.path[:0] = [str(ROOT), str(ROOT / "collection")]
 
 from spectrogram_colormap import ensure_minimum_db_span
 from experiments.src.frequency_shift import band_frequencies, region_mask, shift_other_bins
@@ -36,11 +36,11 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input", type=Path, required=True, help="15-minute power CSV of one receiver and band")
     parser.add_argument("--band", default="600_800")
-    parser.add_argument("--regions", type=Path, default=ROOT / "evaluation" / "analysis" / "plan_regions_600_800.csv")
+    parser.add_argument("--regions", type=Path, default=ROOT / "paper" / "results" / "plan_regions_600_800.csv")
     parser.add_argument("--region", default="R3")
     parser.add_argument("--origin", default="2026-11-03T20:00Z", help="forecast origin (end of the input window)")
     parser.add_argument("--hours", type=int, default=168, help="hours shown before the origin (the model input is the last 24)")
-    parser.add_argument("--output", type=Path, default=ROOT / "latex" / "figures" / "frequency_shift_illustration.pdf")
+    parser.add_argument("--output", type=Path, default=ROOT / "paper" / "results" / "figures" / "frequency_shift_illustration.pdf")
     return parser.parse_args()
 
 

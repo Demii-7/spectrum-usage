@@ -7,7 +7,7 @@ This runner measures the error with each step off, under the same protocol (the 
   3 AERPAW nodes x 250 bins, dBm, 1 minute), min-max scaled on the whole series (as they do);
 * windows: context 50, future 10, over the whole series; train windows ``range(int(N*0.8))``, test windows
   ``range(int(N*0.555), N)`` (the two ranges overlap: 55% of the test windows are also training windows);
-* model and training: the authors' model (``models/tsslcd_authors``; identical to d2d4f29), batch 256, lr 1e-4, 300 + 300 + 2000
+* model and training: the authors' model (``third_party/TSS-LCD``; identical to d2d4f29), batch 256, lr 1e-4, 300 + 300 + 2000
   epochs, latent 32, 1000 diffusion steps, 10% context masking (also at test time, as their dataset class does);
 * scoring: first future step only, inverse min-max to dBm.
 

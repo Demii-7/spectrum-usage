@@ -30,7 +30,7 @@ p.add_argument('--data', default=None)
 p.add_argument('--no-eval-smooth', dest='eval_smooth', action='store_false',
                help='skip their w6/w3 moving averages (report raw single-run error)')
 p.add_argument('--mask-seed', type=int, default=1234,
-               help='seed for the 10% context masking applied at test time')
+               help='seed for the 10%% context masking applied at test time')
 p.add_argument('--batch', type=int, default=256)
 p.add_argument('--out', default=None, help='metrics json path (default: <ckpt>/metrics_upstream_eval.json)')
 args = p.parse_args()

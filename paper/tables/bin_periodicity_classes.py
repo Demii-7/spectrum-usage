@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-HERE = Path(__file__).resolve().parent
+RESULTS = Path(__file__).resolve().parents[1] / "results"
 P_MIN, N_MAX = 0.6, 0.4
 
 
@@ -27,7 +27,7 @@ def classes(source: Path) -> pd.DataFrame:
     table = pd.read_csv(source)
     out = []
     for band, part in table.groupby("band"):
-        plan = pd.read_csv(HERE / f"plan_regions_{band}.csv")
+        plan = pd.read_csv(RESULTS / f"plan_regions_{band}.csv")
         freq = part["bin_label"].to_numpy(dtype=float)
         region = np.full(len(part), "", dtype=object)
         noise = np.zeros(len(part), dtype=bool)
@@ -44,8 +44,8 @@ def classes(source: Path) -> pd.DataFrame:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("--source", default=str(HERE.parent / "results" / "forecastability_oct15_train.csv"))
-    p.add_argument("--out", default=str(HERE.parent / "results" / "bin_periodicity_classes.csv"))
+    p.add_argument("--source", default=str(RESULTS / "forecastability_oct15_train.csv"))
+    p.add_argument("--out", default=str(RESULTS / "bin_periodicity_classes.csv"))
     a = p.parse_args()
     table = classes(Path(a.source))
     table.to_csv(a.out, index=False)

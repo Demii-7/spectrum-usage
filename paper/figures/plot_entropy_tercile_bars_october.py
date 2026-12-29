@@ -6,7 +6,7 @@ within each band (the same bins at both resolutions). Rows: 1-minute measurement
 columns: 600-800 and 2400-2600 MHz. Within each third, bars are ordered from the largest improvement to the largest deterioration; colour: relative difference from the lookback median, as in the tables (blue: lower error, red: higher; saturates at 30%).
 Input: ``paper/results/entropy_advantage_october.csv`` (``entropy_advantage_october.py``).
 
-    python paper/figures/plot_entropy_tercile_bars_october.py --output latex/figures/entropy_tercile_bars_october.png
+    python paper/figures/plot_entropy_tercile_bars_october.py
 """
 from __future__ import annotations
 

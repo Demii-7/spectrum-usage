@@ -1,4 +1,4 @@
-"""Build the paper's transfer table (latex/transfer-table.tex, Table tab:transfer).
+"""Build the paper's transfer table (paper/output/transfer-table.tex, Table tab:transfer).
 
 Inputs are the tables of the transfer experiments (paper/tables/transfer_tables.py):
   --tables   directory holding transfer_combined.csv, transfer_target_level.csv, transfer_coverage.csv
@@ -77,7 +77,7 @@ def main():
     ap.add_argument("--tables", required=True)
     ap.add_argument("--baselines", default="paper/results/transfer_baselines.csv")
     ap.add_argument("--scope", default="paper/results/transfer_paper_scope.csv", help="AERPAW/ARA cells on the paper table's intervals (transfer_paper_scope.py)")
-    ap.add_argument("--out", default="latex/transfer-table.tex")
+    ap.add_argument("--out", default="paper/output/transfer-table.tex")
     a = ap.parse_args()
     d = Path(a.tables)
     t = pd.read_csv(d / "transfer_target_level.csv")

@@ -10,7 +10,7 @@ off in their code. Here both are settings, and everything else follows the bench
   (<= 9 min) interpolated; train / validation / test ranges as ``configs/search_spaces/ray_tuning_2d.yaml`` with the
   final test range; windows never cross a gap or a partition boundary;
 * the authors' min-max scaler, **fit on the training partition only** (their code fits it on whichever file it loads);
-* the authors' model (``models/tsslcd_authors``), their three training stages, losses, learning rate and sampler; lookback 60
+* the authors' model (``third_party/TSS-LCD``), their three training stages, losses, learning rate and sampler; lookback 60
   and one 60-step diffusion sample per window (as for the other benchmark models: t+1, t+15, t+60 are slices of it);
 * the authors' 10% zero-masking of the context during training; **off at test time** (their dataset also masks the test
   inputs) unless ``--eval-mask-ratio`` is set.

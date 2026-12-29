@@ -1,6 +1,6 @@
 """Equal-budget search for the TSS-LCD authors' model on POWDER 600-800 MHz (1 minute), then five tuned final seeds.
 
-The model is the authors' released code (``models/tsslcd_authors``, wrapped by ``benchmark.tsslcd``); nothing inside their
+The model is the authors' released code (``third_party/TSS-LCD``, wrapped by ``benchmark.tsslcd``); nothing inside their
 classes is changed. Only their constructor and optimiser settings are searched, at their full schedule (300/300/2000 epochs), so every
 trial and every final costs the same:
 

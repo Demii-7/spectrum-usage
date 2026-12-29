@@ -18,11 +18,10 @@ from torch import nn
 
 from SpectrumLLM import SpectrumLLMForecaster
 from OFA import OFAForecaster
-from DLinear import DLinearForecaster
 
 SEQ_LEN = 192
 TRAIN_FRAC = 0.7
-SITE = "electrosense_madrid"   # data/<site>/ dir name; see data/sync_object_storage.py
+SITE = "electrosense_madrid"   # data/<site>/ dir name
 DAY_STEPS = 96  # 24 h at 15-min sampling
 
 
@@ -111,8 +110,7 @@ def run_one(csv_path, horizon, seed, args, device):
         "domain_hint": "radio spectrum power spectral density",
     }}
     # arm selects which benchmarked method to build.
-    build = {'ofa': OFAForecaster, 'dlinear': DLinearForecaster}.get(
-        args.arm, SpectrumLLMForecaster)
+    build = {'ofa': OFAForecaster}.get(args.arm, SpectrumLLMForecaster)
     model = build(config).to(device)
     total = sum(p.numel() for p in model.parameters())
     trainable = sum(p.numel() for p in model.parameters() if p.requires_grad)
@@ -336,9 +334,9 @@ def main():
                     help="units the prompt's input statistics describe. raw: the dBm-scale "
                          "input (default). normalized: post-RevIN z-scores, which is what "
                          "Time-LLM does and what runs before 2026-11-04 used.")
-    ap.add_argument("--arm", choices=["timellm", "ofa", "dlinear"], default="timellm",
+    ap.add_argument("--arm", choices=["timellm", "ofa"], default="timellm",
                     help="timellm: reprogramming + prompt, frozen backbone. "
-                         "ofa: no reprogramming/prompt, ln+wpe tuned. dlinear: decomposition-linear.")
+                         "ofa: no reprogramming/prompt, ln+wpe tuned.")
     ap.add_argument("--channel-independent", action="store_true",
                     help="fold channels into the batch (Time-LLM's arrangement) instead of "
                          "making the whole multivariate patch one token (the article's eq. 1)")

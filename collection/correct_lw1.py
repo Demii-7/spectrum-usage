@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Correct the AERPAW LW1 power discontinuity in the canonical CSV."""
+"""Correct the AERPAW LW1 power discontinuity in the output of convert_aerpaw.py.
+
+The LW1 files that we released are already corrected. Do not run this on them.
+"""
 
 from __future__ import annotations
 
@@ -11,9 +14,8 @@ import pandas as pd
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_INPUT = ROOT / "aerpaw" / "LW1" / "20220208T1757Z" / "87_6020" / "power_1mhz_avg_per_minute.csv"
-DEFAULT_REPORT = ROOT / "results" / "statistical_analysis" / "lw1_discontinuity_correction.csv"
-DEFAULT_OFFSETS = ROOT / "results" / "statistical_analysis" / "lw1_discontinuity_offsets.csv"
+DEFAULT_REPORT = ROOT / "work" / "lw1_discontinuity_correction.csv"
+DEFAULT_OFFSETS = ROOT / "work" / "lw1_discontinuity_offsets.csv"
 DEFAULT_DISCONTINUITY_ROW = 6840
 DEFAULT_WINDOW_ROWS = 60
 
@@ -70,7 +72,7 @@ def mean_delta(values: pd.DataFrame, discontinuity_row: int, window_rows: int) -
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--input", type=Path, default=DEFAULT_INPUT, help="Canonical LW1 power CSV to correct.")
+    parser.add_argument("--input", type=Path, required=True, help="Uncorrected LW1 power CSV.")
     parser.add_argument("--discontinuity-row", type=int, default=DEFAULT_DISCONTINUITY_ROW)
     parser.add_argument("--window-rows", type=int, default=DEFAULT_WINDOW_ROWS)
     parser.add_argument("--report", type=Path, default=DEFAULT_REPORT)
