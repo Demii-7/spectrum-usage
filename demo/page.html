@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live spectrum forecast</title>
+<style>
+:root { color-scheme: light; --surface: #ffffff; --text: #191919; --muted: #666666; --grid: #e4e4e4; --future: #f5f5f5;
+  --m0: #257de0; --m1: #f47230; --m2: #00b894; --m3: #f2a600; --m4: #ee7fac; --m5: #008a17; --m6: #6a4ce2; --m7: #ec4647; --m8: #e100ff;
+  --m9: #a50078; --m10: #78b4ff; --m11: #0000f0; --m12: #a52d00; --m13: #0f4b96; --m14: #ff00a5; --m15: #a58700; --m16: #b478ff; --m17: #87c300;
+  --low: #edf4fd; --mid: #257de0; --high: #06264d; }
+@media (prefers-color-scheme: dark) {
+  :root { color-scheme: dark; --surface: #191919; --text: #efefef; --muted: #9c9c9c; --grid: #333333; --future: #232323;
+    --m0: #338ced; --m1: #e76624; --m2: #00a888; --m3: #d28e05; --m4: #e24d8b; --m5: #0aac23; --m6: #9887ef; --m7: #eb6263; --m8: #96ff00;
+    --m9: #7800ff; --m10: #e100ff; --m11: #78691e; --m12: #00e1f0; --m13: #ffa5ff; --m14: #ffd23c; --m15: #785a96; --m16: #87d278; --m17: #b400a5;
+    --low: #1c2530; --mid: #338ced; --high: #e3f0ff; }
+}
+* { box-sizing: border-box; }
+body { margin: 0 auto; padding: 20px 24px; max-width: 1200px; background: var(--surface); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+h1 { font-size: 22px; margin: 0; }
+h2 { font-size: 16px; margin: 22px 0 2px; }
+p { margin: 2px 0 8px; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 26px; align-items: center; margin: 14px 0 6px; }
+.controls label { display: inline-flex; align-items: center; gap: 6px; }
+.controls input[type=number] { width: 84px; }
+select, input[type=number] { font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--muted); border-radius: 4px; padding: 3px 6px; }
+svg { display: block; width: 100%; }
+svg text { fill: var(--muted); font-size: 12px; }
+#waterfall { cursor: crosshair; touch-action: pan-y; user-select: none; }
+#waterfall image { image-rendering: pixelated; }
+#methods .controls { gap: 4px 20px; margin: 6px 0; }
+#methods .group { flex-basis: 100%; color: var(--muted); }
+#methods button { font: inherit; font-size: 13px; color: inherit; background: none; border: 1px solid var(--grid); border-radius: 4px; cursor: pointer; margin-left: 6px; }
+.key { display: inline-block; width: 22px; border-top: 2px solid; }
+#tip { position: fixed; pointer-events: none; display: none; background: var(--surface); border: 1px solid var(--grid); border-radius: 4px; padding: 6px 9px; font-size: 13px; box-shadow: 0 2px 8px #0003; }
+#tip div { display: flex; align-items: center; gap: 6px; }
+#beside { display: flex; flex-wrap: wrap; gap: 8px 24px; }
+#beside > :first-child { flex: 1 1 560px; min-width: 0; }
+#errors { flex: 0 0 225px; }
+#errors caption { text-align: left; color: var(--muted); font-size: 13px; padding-bottom: 6px; }
+#errors td { padding: 1px 10px 1px 0; white-space: nowrap; font-size: 13px; line-height: 18px; }
+#errors td:last-child { padding-right: 0; }
+#errors .key { margin-right: 8px; vertical-align: middle; }
+table { border-collapse: collapse; width: 100%; }
+td { padding: 4px 22px 4px 0; text-align: right; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+td:first-child { text-align: left; }
+</style>
+<h1 id="title">Live spectrum forecast</h1>
+<div class="controls"><label>Task <select id="task"><option value="1min">1-minute steps: forecast the next 15 minutes from the last hour</option><option value="15min">15-minute steps: forecast the next 3 hours from the last 24 hours</option></select></label></div>
+<p id="status" role="status">Connecting…</p>
+<div id="main" hidden>
+  <div class="controls">
+    <label>Band <input type="number" id="from" step="1" aria-label="Band start in MHz"></label><label>to <input type="number" id="to" step="1" aria-label="Band end in MHz"> MHz</label>
+    <label>Show the last <select id="span"></select></label>
+    <label>Past forecasts, made <select id="lead"></select> ahead</label>
+  </div>
+  <h2>Received power: drag across to select a band</h2>
+  <svg id="waterfall" role="img" aria-label="Received power by frequency and time, newest at the top. Drag across to select a band, or type it above."></svg>
+  <h2 id="plottitle"></h2>
+  <div id="methods" role="group" aria-label="Lines to show"></div>
+  <div class="controls"><label><input type="checkbox" id="zoom"> Zoom to fit the lines</label></div>
+  <div id="beside">
+    <div><svg id="plot" role="img" aria-label="Measured and forecast power over time in the selected band"></svg></div>
+    <div id="errors"></div>
+  </div>
+  <p id="note"></p>
+</div>
+<div id="tip"></div>
+<script>
+"use strict";
+const $ = id => document.getElementById(id), NS = "http://www.w3.org/2000/svg", LEFT = 74, RIGHT = 12;
+const saved = JSON.parse(localStorage.getItem("forecast-demo") || "{}");
+let status = null, series = null, fall = null, band = saved.band ?? null, on = saved.on ?? null, asked = 0;
+// the choices of each task, in minutes; the first number is the default
+const CHOICES = { "1min": { span: [120, 30, 60, 240, 480, 960], lead: [15, 1, 5] }, "15min": { span: [1440, 360, 720, 2880, 4320], lead: [60, 15, 180] } };
+const chosen = { "1min": {}, "15min": {}, ...saved.chosen };
+$("zoom").checked = saved.zoom ?? false;
+if (saved.task in CHOICES) $("task").value = saved.task;
+const task = () => $("task").value;
+const words = m => m < 60 ? `${m} minute${m > 1 ? "s" : ""}` : `${m / 60} hour${m > 60 ? "s" : ""}`;
+function fillChoices() {
+  for (const id of ["span", "lead"]) {
+    const values = CHOICES[task()][id], options = [...values].sort((a, b) => a - b).map(v => new Option(words(v), v));
+    if (id === "span") options.push(new Option("whole recording", "all"));
+    $(id).replaceChildren(...options); $(id).value = chosen[task()][id] ?? values[0];
+    if (!$(id).value) $(id).value = values[0];
+  }
+}
+fillChoices();
+const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+// A color for each method: the lookback median, then the 2D models, then the 1D models.
+const slot = m => { const [first, second] = Object.values(status.groups); return [status.methods[0], ...second, ...first].indexOf(m); };
+const ink = m => css(`--m${slot(m)}`);
+const lead = () => +$("lead").value / status.step;                       // in time steps
+const span = () => $("span").value === "all" ? Math.max(30, status.steps) : +$("span").value / status.step;
+const store = () => localStorage.setItem("forecast-demo", JSON.stringify({ zoom: $("zoom").checked, band, on, task: task(), chosen }));
+const keep = () => { chosen[task()] = { span: $("span").value, lead: $("lead").value }; store(); };
+// the time a number of steps after `iso`, with the weekday if a step is long
+const clock = (iso, steps) => new Date(Date.parse(iso) + steps * status.step * 60000).toLocaleString([], { ...(status.step > 1 && { weekday: "short" }), hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+function el(parent, tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+function start(svg, height) {
+  const W = Math.max(320, svg.parentNode.clientWidth);
+  svg.replaceChildren(); svg.setAttribute("viewBox", `0 0 ${W} ${height + 26}`);
+  return W;
+}
+const range = (least, most) => [Math.min(-140, Math.floor(least / 10) * 10), Math.max(-80, Math.ceil(most / 10) * 10)];   // dB; the same for every band, and wider only if a value needs it
+function axis(svg, W, H, values, top) {
+  let [lo, hi] = range(Math.min(...values), Math.max(...values)), step = 10;
+  if ($("zoom").checked) {
+    lo = Math.min(...values); hi = Math.max(...values);
+    const middle = (lo + hi) / 2, half = Math.max(3, (hi - lo) / 2 * 1.08);
+    step = [1, 2, 5, 10, 20].find(s => 2 * half / s <= 7) || 50;
+    lo = Math.floor((middle - half) / step) * step; hi = Math.ceil((middle + half) / step) * step;
+  }
+  const Y = v => top + (hi - v) / (hi - lo) * (H - 4 - top);
+  for (let v = lo; v <= hi; v += step) {
+    el(svg, "line", { x1: LEFT, x2: W - RIGHT, y1: Y(v), y2: Y(v), stroke: css("--grid") });
+    el(svg, "text", { x: LEFT - 8, y: Y(v) + 4, "text-anchor": "end" }, v + " dB");
+  }
+  return Y;
+}
+function line(svg, values, X, Y, color, extra = {}) {
+  let d = "", open = false;
+  values.forEach((v, i) => { if (v === null) open = false; else { d += `${open ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; open = true; } });
+  if (d) el(svg, "path", { d, fill: "none", stroke: color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round", ...extra });
+  values.forEach((v, i) => { if (v !== null && (values[i - 1] ?? null) === null && (values[i + 1] ?? null) === null) el(svg, "circle", { cx: X(i), cy: Y(v), r: 2.5, fill: color }); });
+}
+
+function drawPlot() {
+  const svg = $("plot"), H = 410, top = 38, W = start(svg, H), n = series.measured.length, total = n + status.horizon, shown = status.methods.filter(m => on.includes(m));
+  $("plottitle").textContent = `Measured and forecast power, ${band[0] === band[1] ? "" : "average over "}${bandName()}`;
+  const X = i => LEFT + i / (total - 1) * (W - LEFT - RIGHT), lines = shown.map(m => series.earlier[m].concat(series.next[m] ?? []));
+  const all = [series.measured, ...lines].flat().filter(v => v !== null);
+  if (!all.length) return;
+  el(svg, "rect", { x: X(n - 1), y: top, width: W - RIGHT - X(n - 1), height: H - 4 - top, fill: css("--future") });
+  const Y = axis(svg, W, H, all, top);
+  const every = [5, 10, 15, 30, 60, 120, 240, 480, 1440].find(s => s >= status.step && total * status.step / s * (status.step > 1 ? 80 : 62) < W - LEFT) || 2880, first = Date.parse(series.latest) - (n - 1) * status.step * 60000;
+  const zone = new Date(first).getTimezoneOffset();
+  for (let i = 0; i < total; i++) if ((Math.round(first / 60000) + i * status.step - zone) % every === 0 && X(i) < W - 24) el(svg, "text", { x: X(i), y: H + 18, "text-anchor": "middle" }, clock(series.latest, i - n + 1));
+  const now = X(n - 1), next = Object.keys(series.next).length ? words(status.horizon * status.step) : null;
+  el(svg, "line", { x1: now, x2: now, y1: top - 16, y2: H - 4, stroke: css("--muted") });
+  if (Object.values(series.earlier).some(values => values.some(v => v !== null))) el(svg, "text", { x: now - 8, y: top - 6, "text-anchor": "end" }, `Forecast ${words(+$("lead").value)} earlier`);
+  const label = el(svg, "text", { x: now + 8, y: top - 6 }, next ? `Next ${next}` : ""), fits = now + 8 + label.getComputedTextLength() <= W;
+  if (!fits) label.remove();                                             // a long time range leaves little room right of the line
+  el(svg, "text", next && !fits ? { x: W - RIGHT, y: 14, "text-anchor": "end" } : { x: now, y: 14, "text-anchor": "middle" }, next && !fits ? `Now, then the next ${next}` : "Now");
+  shown.forEach((m, k) => {
+    line(svg, series.earlier[m], X, Y, ink(m), { "stroke-width": 1.5 });
+    if (series.next[m]) line(svg, series.next[m], i => X(n + i), Y, ink(m), { "stroke-width": 2.5 });
+  });
+  line(svg, series.measured, X, Y, css("--text"), { "stroke-width": 1.75 });
+  const hair = el(svg, "line", { y1: top, y2: H - 4, stroke: css("--muted"), visibility: "hidden" });
+  svg.onpointermove = e => {
+    const box = svg.getBoundingClientRect(), i = Math.round(((e.clientX - box.left) * W / box.width - LEFT) / (W - LEFT - RIGHT) * (total - 1));
+    if (i < 0 || i >= total) return svg.onpointerleave();
+    for (const k of ["x1", "x2"]) hair.setAttribute(k, X(i));
+    hair.setAttribute("visibility", "visible");
+    const rows = shown.map((m, k) => [lines[k][i] ?? null, m, ink(m)]);
+    if (i < n) rows.unshift([series.measured[i], "Measured", css("--text")]);
+    tip(e, clock(series.latest, i - n + 1), rows.filter(r => r[0] !== null || r[1] === "Measured"));
+  };
+  svg.onpointerleave = () => { hair.setAttribute("visibility", "hidden"); $("tip").style.display = "none"; };
+  $("note").textContent = Object.keys(series.next).length
+    ? "Times are in your time zone."
+    : `Forecasts start after ${words(status.lookback * status.step)} of data. Times are in your time zone.`;
+}
+
+const bandName = () => `${status.frequencies[band[0]] - .5} to ${status.frequencies[band[1]] + .5} MHz`;
+const rgb = name => css(name).match(/[0-9a-f]{2}/gi).map(h => parseInt(h, 16));
+let drag = null, bandLayer = null;                                       // drag: the bins under a drag that is not finished
+
+function drawWaterfall() {
+  const svg = $("waterfall"), H = 300, W = start(svg, H), f = status.frequencies, bins = f.length, { rows, data, latest } = fall;
+  const right = 70, w = W - LEFT - right, X = i => LEFT + i / bins * w, h = H - 8, Y = back => 4 + back / rows * h;
+  let lo = Infinity, hi = -Infinity;
+  for (const v of data) if (v !== -32768) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (lo > hi) return;
+  [lo, hi] = range(lo / 100, hi / 100);
+  const stops = ["--low", "--mid", "--high"].map(rgb);
+  const color = v => { const p = Math.min(1.9999, Math.max(0, (v - lo) / (hi - lo) * 2)), k = Math.floor(p); return stops[k].map((c, j) => c + (stops[k + 1][j] - c) * (p - k)); };
+  const canvas = document.createElement("canvas"); canvas.width = bins; canvas.height = rows;
+  const pen = canvas.getContext("2d"), image = pen.createImageData(bins, rows);
+  for (let r = 0; r < rows; r++) for (let i = 0; i < bins; i++) {
+    const v = data[(rows - 1 - r) * bins + i];                           // newest at the top; missing minutes stay blank
+    if (v !== -32768) image.data.set([...color(v / 100), 255], (r * bins + i) * 4);
+  }
+  pen.putImageData(image, 0, 0);
+  el(svg, "image", { x: LEFT, y: 4, width: w, height: h, preserveAspectRatio: "none", href: canvas.toDataURL() });
+  el(svg, "rect", { x: LEFT, y: 4, width: w, height: h, fill: "none", stroke: css("--grid") });
+  for (let m = 0; m <= bins; m += 25) el(svg, "text", { x: X(m), y: H + 16, "text-anchor": "middle" }, f[0] - .5 + m + (m === bins ? " MHz" : ""));
+  const every = [5, 10, 15, 30, 60, 120, 240, 480, 1440].find(s => s >= status.step && rows * status.step / s * 24 < h) || 2880, last = Math.round(Date.parse(latest) / 60000) - new Date(latest).getTimezoneOffset();
+  for (let back = 0; back < rows; back++) if ((last - back * status.step) % every === 0) el(svg, "text", { x: LEFT - 8, y: Math.max(12, Y(back + .5) + 4), "text-anchor": "end" }, clock(latest, -back));
+  const scale = el(el(svg, "defs", {}), "linearGradient", { id: "scale", x1: 0, x2: 0, y1: 1, y2: 0 });
+  ["--low", "--mid", "--high"].forEach((c, i) => el(scale, "stop", { offset: i / 2, "stop-color": css(c) }));
+  el(svg, "rect", { x: W - right + 14, y: 4, width: 10, height: h, fill: "url(#scale)" });
+  for (const [v, y] of [[hi, 14], [(hi + lo) / 2, 4 + h / 2 + 4], [lo, 4 + h]]) el(svg, "text", { x: W - right + 28, y }, v + " dB");
+  bandLayer = el(svg, "g", { "pointer-events": "none" }); bandLayer.X = X; bandLayer.h = h; bandLayer.end = LEFT + w;
+
+  const at = e => { const box = svg.getBoundingClientRect(), x = (e.clientX - box.left) * W / box.width, y = (e.clientY - box.top) * W / box.width;
+    return { i: Math.min(bins - 1, Math.max(0, Math.floor((x - LEFT) / w * bins))), back: Math.floor((y - 4) / h * rows), inside: x >= LEFT && x <= LEFT + w && y >= 4 && y <= 4 + h }; };
+  svg.onpointerdown = e => { const p = at(e); if (e.button || !p.inside) return; svg.setPointerCapture(e.pointerId); svg.origin = p.i; drag = [p.i, p.i]; drawBand(...drag); };
+  svg.onpointermove = e => {
+    const p = at(e);
+    if (drag) {
+      drag = [Math.min(svg.origin, p.i), Math.max(svg.origin, p.i)]; drawBand(...drag);
+      tip(e, `${f[drag[0]] - .5} to ${f[drag[1]] + .5} MHz`, []);
+    } else if (p.inside && p.back >= 0 && p.back < rows) {
+      const v = data[(rows - 1 - p.back) * bins + p.i];
+      tip(e, `${f[p.i] - .5} to ${f[p.i] + .5} MHz at ${clock(latest, -p.back)}`, [[v === -32768 ? null : v / 100, "Measured", css("--mid")]]);
+    } else $("tip").style.display = "none";
+  };
+  svg.onpointerup = () => { if (!drag) return; const chosen = drag; drag = null; select(...chosen); };
+  svg.onpointercancel = () => { drag = null; drawBand(...band); };
+  svg.onpointerleave = () => { if (!drag) $("tip").style.display = "none"; };
+}
+
+function drawBand(a, b) {
+  if (!bandLayer) return;
+  const { X, h, end } = bandLayer, x1 = X(a), x2 = X(b + 1);
+  bandLayer.replaceChildren();
+  for (const [x, width] of [[LEFT, x1 - LEFT], [x2, end - x2]]) el(bandLayer, "rect", { x, y: 4, width: Math.max(0, width), height: h, fill: css("--surface"), opacity: drag ? .45 : 0 });
+  el(bandLayer, "rect", { x: x1, y: 4, width: x2 - x1, height: h, fill: "none", stroke: css("--m1"), "stroke-width": 2 });
+}
+
+function drawErrors() {
+  const table = document.createElement("table"), shown = status.methods.filter(m => on.includes(m));
+  table.createCaption().textContent = `Mean absolute error over the time shown, ${words(+$("lead").value)} ahead`;
+  const rows = shown.map(m => {
+    const errors = series.earlier[m].map((v, i) => v === null || series.measured[i] === null ? null : Math.abs(v - series.measured[i])).filter(v => v !== null);
+    return [m, errors.length ? errors.reduce((a, b) => a + b, 0) / errors.length : Infinity];
+  }).sort((a, b) => a[1] === b[1] ? 0 : a[1] - b[1]);                      // best first; methods without an error yet go last
+  for (const [m, error] of rows) {
+    const row = table.insertRow(), key = document.createElement("span");
+    key.className = "key"; key.style.borderTopColor = ink(m);
+    row.insertCell().append(key, m);
+    row.insertCell().textContent = error < Infinity ? error.toFixed(2) + " dB" : "–";
+  }
+  $("errors").replaceChildren(...(shown.length ? [table] : []));
+}
+
+function tip(e, title, rows) {
+  const box = $("tip"); box.replaceChildren(document.createTextNode(title));
+  for (const [value, label, color] of rows) {
+    const row = document.createElement("div"), key = document.createElement("span"), strong = document.createElement("b");
+    key.className = "key"; key.style.borderColor = color; strong.textContent = value === null ? "missing" : value.toFixed(1) + " dB";
+    row.append(key, strong, label); box.append(row);
+  }
+  box.style.display = "block";
+  box.style.left = Math.min(e.clientX + 14, innerWidth - box.offsetWidth - 8) + "px";
+  box.style.top = Math.min(e.clientY + 14, innerHeight - box.offsetHeight - 8) + "px";
+}
+
+function setup() {
+  const f = status.frequencies;
+  if (!band || !(band[0] in f) || !(band[1] in f)) {                     // start with the strongest channel
+    const power = status.spectrum.map(v => v ?? -Infinity), top = Math.max(...power);
+    let a = power.indexOf(top), b = a;
+    while (power[a - 1] > top - 10) a--;
+    while (power[b + 1] > top - 10) b++;
+    band = [a, b];
+  }
+  if (!on) on = [status.methods[0], "RevIN-MLP"].filter(m => status.methods.includes(m));
+  for (const id of ["from", "to"]) { $(id).min = f[0] - .5; $(id).max = f[f.length - 1] + .5; }
+  const index = (id, shift) => Math.min(f.length - 1, Math.max(0, Math.round(+$(id).value - (f[0] - .5)) + shift));
+  $("from").onchange = () => { const a = index("from", 0); select(a, Math.max(a, band[1])); };
+  $("to").onchange = () => { const b = index("to", -1); select(Math.min(band[0], b), b); };
+  $("span").onchange = $("lead").onchange = load;
+  $("methods").replaceChildren();
+  const make = (tag, props = {}, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+  const line = color => { const k = make("span", { className: "key" }); k.style.borderColor = color; return k; };
+  const boxes = {}, toggle = (names, show) => { on = on.filter(m => !names.includes(m)).concat(show ? names : []); for (const m of names) boxes[m].checked = show; keep(); drawPlot(); drawErrors(); };
+  const choice = m => { boxes[m] = make("input", { type: "checkbox", checked: on.includes(m), onchange: e => toggle([m], e.target.checked) }); return make("label", {}, boxes[m], line(`var(--m${slot(m)})`), m); };
+  $("methods").append(make("div", { className: "controls" }, make("label", {}, line("var(--text)", "solid"), "Measured"), choice(status.methods[0])));
+  for (const [name, names] of Object.entries(status.groups)) if (names.length)
+    $("methods").append(make("div", { className: "controls" }, make("div", { className: "group" }, name,
+      make("button", { type: "button", textContent: "all", onclick: () => toggle(names, true) }), make("button", { type: "button", textContent: "none", onclick: () => toggle(names, false) })), ...names.map(choice)));
+}
+function select(a, b) { band = [a, b]; load(); }
+async function load() {
+  $("from").value = status.frequencies[band[0]] - .5; $("to").value = status.frequencies[band[1]] + .5; keep();
+  const mine = ++asked, rows = Math.max(30, Math.min(span(), status.steps)), key = task() + status.latest + rows;
+  const [answer, picture] = await Promise.all([
+    fetch(`/series?first=${band[0]}&last=${band[1]}&lead=${lead()}&steps=${span()}&task=${task()}`).then(r => r.json()),
+    fall?.key === key ? fall : fetch(`/waterfall?steps=${rows}&task=${task()}`).then(r => r.arrayBuffer()).then(b => ({ key, rows, latest: status.latest, data: new Int16Array(b) }))]);
+  if (mine !== asked) return;                                            // a newer request is on its way
+  series = answer; $("main").hidden = false;
+  if (fall !== picture) { fall = picture; drawWaterfall(); }
+  drawBand(...(drag ?? band)); drawPlot(); drawErrors();
+}
+
+let loaded = null, ready = null;                                         // the time step and the task that the page shows
+async function update() {
+  try {
+    const wanted = task(), answer = await (await fetch(`/status?task=${wanted}`)).json();
+    if (wanted !== task()) return;                                       // the task was changed meanwhile
+    status = answer;
+    const f = status.frequencies, history = words(status.lookback * status.step);
+    $("title").textContent = `Live spectrum forecast: ${f[0] - .5} to ${f[f.length - 1] + .5} MHz${status.site ? " at " + status.site : ""}`;
+    if (!status.latest) { $("main").hidden = true; $("status").textContent = `Waiting for the first ${words(status.step)} of data.`; return; }
+    let text = `Latest: ${clock(status.latest, 0)}.`;
+    if (!status.forecasting) text += status.steps < status.lookback
+      ? ` The models need ${history} of data. Forecasts start around ${clock(status.latest, status.lookback - status.steps + 1)}.`
+      : ` No new forecast: the last ${history} have a gap that is too long to fill.`;
+    if (status.seconds_since_row > 90 + 60 * status.step) text += ` No new data for ${Math.round(status.seconds_since_row / 60)} minutes. Is the recording still running?`;
+    $("status").textContent = text;
+    if (ready !== wanted) { setup(); ready = wanted; loaded = null; }
+    if (loaded !== status.latest) { loaded = status.latest; await load(); }
+  } catch (e) { $("status").textContent = "Lost the connection to forecast.py. Trying again."; }
+}
+async function poll() { await update(); setTimeout(poll, 1000); }
+$("zoom").onchange = () => { store(); if (series) drawPlot(); };
+$("task").onchange = () => { asked++; series = null; ready = null; $("main").hidden = true; fillChoices(); store(); update(); };
+const redraw = () => { if (series) { drawWaterfall(); drawBand(...band); drawPlot(); } };
+addEventListener("resize", redraw);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", redraw);
+poll();
+</script>
+</html>

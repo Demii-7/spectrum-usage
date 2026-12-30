@@ -9,5 +9,6 @@ __pycache__/
 /checkpoints/
 /runs/
 /work/
+/demo/weights/
 /paper/output/
 /paper/results/figures/
