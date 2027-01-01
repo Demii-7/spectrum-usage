@@ -1,0 +1,68 @@
+diff --git a/Context2CondNew.py b/Context2CondNew.py
+index 51936e8..cc88c6c 100644
+--- a/Context2CondNew.py
++++ b/Context2CondNew.py
+@@ -238,10 +238,14 @@ class ContextTransformerAE(nn.Module):
+         latent_dim: int = 16,
+         dim_feedforward: int = 1024,
+         dropout: float = 0.1,
++        n_locations: int = 3,
+     ):
+         super().__init__()
++        assert input_dim % n_locations == 0, "input_dim must be n_locations x bins"
+         self.seq_len = seq_len
+         self.input_dim = input_dim
++        self.n_locations = n_locations
++        self.loc_dim = input_dim // n_locations
+ 
+         # -----  Time branch  -----
+         self.time_pos_enc = PositionalEncoding(input_dim)
+@@ -251,18 +255,18 @@ class ContextTransformerAE(nn.Module):
+         # First‑stage: per‑location frequency attention
+         #   For each of the 3 locations we treat 250 frequency points as tokens (length = seq_len)
+         # self.freq_token_proj = nn.Linear(seq_len, input_dim)  # project 50‑length slice → dim
+-        self.freq_token_pos_enc = PositionalEncoding(dim=self.seq_len, max_len=250)
++        self.freq_token_pos_enc = PositionalEncoding(dim=self.seq_len, max_len=self.loc_dim)
+         self.freq_local_encoder = TransformerEncoder(seq_len, num_heads, num_layers, dim_feedforward, dropout)
+         # self.freq_pool = AttentionPooling(input_dim // 3)
+         # self.freq_pool = nn.Sequential(
+         #     nn.Linear(seq_len * input_dim // 3, input_dim),
+         #     nn.Dropout(dropout)
+         # )
+-        self.freq_pool = nn.Linear(seq_len * input_dim // 3, input_dim)
++        self.freq_pool = nn.Linear(seq_len * self.loc_dim, input_dim)
+         self.freq_token_proj = nn.Linear(input_dim, input_dim)  # project 50‑length slice → dim
+         # self.freq_token_proj = nn.Linear(seq_len, input_dim)  # project 50‑length slice → dim
+         # Second‑stage: location‑level attention over the 3 location tokens
+-        self.freq_pos_enc = PositionalEncoding(input_dim, max_len=3)
++        self.freq_pos_enc = PositionalEncoding(input_dim, max_len=n_locations)
+         self.freq_global_encoder = TransformerEncoder(input_dim, num_heads, num_layers, dim_feedforward, dropout)
+ 
+         # -----  Fusion  -----
+@@ -308,7 +312,7 @@ class ContextTransformerAE(nn.Module):
+     # ---------------------------------------------------------
+     def encode(self, x: torch.Tensor) -> torch.Tensor:
+         B, T, D = x.shape  # Expect B×50×750
+-        assert T == self.seq_len and D == self.input_dim, "Input shape must be (B, 50, 750)"
++        assert T == self.seq_len and D == self.input_dim, f"Input shape must be (B, {self.seq_len}, {self.input_dim})"
+ 
+         # ---- Time features ----
+         time_in = self.time_pos_enc(x)            # (B, 50, 750)
+@@ -318,7 +322,7 @@ class ContextTransformerAE(nn.Module):
+ 
+         # ---- Frequency features ----
+         # Split into 3 locations along feature dim (size 250 each)
+-        loc_slices = torch.chunk(x, 3, dim=2)     # 3 × (B, 50, 250)
++        loc_slices = torch.chunk(x, self.n_locations, dim=2)     # 3 × (B, 50, 250)
+         loc_tokens = []
+         for loc in loc_slices:                    # (B, 50, 250)
+             loc = loc.permute(0, 2, 1)           # (B, 250, 50) – each freq‑pt is a token of length 50
+@@ -327,7 +331,7 @@ class ContextTransformerAE(nn.Module):
+             loc_out = self.freq_local_encoder(loc_in)
+             # loc = self.freq_token_proj(loc)  # (B, 250, 750)
+             # loc_repr = loc.mean(dim=1)           # (B, 750)
+-            loc_repr = self.freq_pool(loc_out.view(B, T * D // 3))         # (B, 750)
++            loc_repr = self.freq_pool(loc_out.view(B, T * self.loc_dim))         # (B, 750)
+             loc_tokens.append(loc_repr.unsqueeze(1))
+         freq_stack = torch.cat(loc_tokens, dim=1)  # (B, 3, 750)
+         freq_stack = self.freq_pos_enc(freq_stack)

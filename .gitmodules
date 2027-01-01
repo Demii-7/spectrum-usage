@@ -1,0 +1,4 @@
+[submodule "third_party/TSS-LCD"]
+	path = third_party/TSS-LCD
+	url = https://github.com/Xlab2024/TSS-LCD
+	ignore = dirty

@@ -1,0 +1,3 @@
+# Run the searches and experiments on a Ray cluster
+-r base.txt
+ray[default,tune]==2.54.0

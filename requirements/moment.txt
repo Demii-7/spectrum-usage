@@ -1,0 +1,4 @@
+# MOMENT and TimeRAN. Install pretrained.txt first, then this file with:
+#   pip install --no-deps -r requirements/moment.txt
+# momentfm pins older versions of numpy and transformers. We ran it with the versions in base.txt and pretrained.txt.
+momentfm==0.1.4
